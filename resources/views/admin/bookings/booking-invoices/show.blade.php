@@ -252,6 +252,9 @@
         <button type="button" class="btn print-btn secondary" onclick="printInvoiceMode('printableAreaCombined', true, false)">
             طباعة كشف حساب (مجمّع)
         </button>
+        <a href="{{ route('booking-invoices.download-pdf', $invoice) }}" class="btn print-btn secondary">
+            تحميل PDF (الفاتورة + كل الصور)
+        </a>
         @if($commercialDiscount > 0 || $commercialAddition > 0)
             <a href="{{ route('booking-invoices.adjustment-notice', $invoice) }}" class="btn print-btn secondary" target="_blank">
                 طباعة {{ $commercialAddition > 0 ? 'إشعار إضافة' : 'إشعار خصم' }}

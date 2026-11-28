@@ -164,6 +164,38 @@ class BookingInvoiceController extends Controller
     }
 
     /**
+     * Download the invoice (printed pages + all attached images) as one PDF.
+     * File name: "{company} - {invoice number} - {booking number}.pdf"
+     */
+    public function downloadPdf(Invoice $booking_invoice)
+    {
+        $booking = $booking_invoice->booking;
+        if (! $booking) {
+            return redirect()->back()->with('error', 'هذه الفاتورة لا يمكن تحميلها لأن الحجز غير موجود');
+        }
+
+        try {
+            $booking->loadExpensesForDisplay();
+            $printData = (new InvoicePrintBuilder())->build($booking_invoice);
+            $result = app(\App\Services\InvoicePdfBuilder::class)->build($booking_invoice, $printData);
+        } catch (\Throwable $th) {
+            \Illuminate\Support\Facades\Log::error($th);
+
+            return redirect()->back()->with('error', 'تعذر إنشاء ملف PDF: ' . $th->getMessage());
+        }
+
+        $filename = $result['filename'];
+        $asciiFallback = 'invoice-' . $booking_invoice->id . '.pdf';
+
+        return response($result['content'], 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $asciiFallback . '"; filename*=UTF-8\'\'' . rawurlencode($filename),
+            'Content-Length' => (string) strlen($result['content']),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
      * Show the form for editing the specified resource.
      *
      * @param  \App\Models\Invoice  $invoice

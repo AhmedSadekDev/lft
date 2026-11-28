@@ -337,6 +337,10 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
         'booking-invoices/{booking_invoice}/adjustment-notice',
         [BookingInvoiceController::class, 'printAdjustmentNotice']
     )->name('booking-invoices.adjustment-notice');
+    Route::get(
+        'booking-invoices/{booking_invoice}/download-pdf',
+        [BookingInvoiceController::class, 'downloadPdf']
+    )->name('booking-invoices.download-pdf');
     // ----------------- \Invoices -----------------
 
     // ----------------- Transportation -----------------

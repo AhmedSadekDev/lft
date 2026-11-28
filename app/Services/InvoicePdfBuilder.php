@@ -1,0 +1,527 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\BookingContainer;
+use App\Models\BookingService;
+use App\Models\Invoice;
+use App\Support\InvoiceCurrency;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\View;
+use Mpdf\Mpdf;
+
+/**
+ * Builds a single PDF for a booking invoice: the printed invoice pages
+ * followed by one page per attached receipt/service image.
+ */
+class InvoicePdfBuilder
+{
+    private const IMAGE_MAX_PX = 1600;
+
+    private const PAGE_MAX_W_MM = 188;
+
+    private const PAGE_MAX_H_MM = 225;
+
+    /**
+     * @param  array  $printData  Output of InvoicePrintBuilder::build()
+     * @return array{content: string, filename: string, images_count: int, images_skipped: int}
+     */
+    public function build(Invoice $invoice, array $printData): array
+    {
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(300);
+
+        $invoice->loadMissing([
+            'booking.company.privateCompany',
+            'booking.employee',
+            'booking.shippingAgent',
+            'booking.bookingContainers.branch.factory',
+        ]);
+
+        $currency = InvoiceCurrency::normalize($invoice->currency ?? InvoiceCurrency::EGP);
+        $symbol = $printData['currency_symbol'] ?? InvoiceCurrency::symbol($currency);
+
+        $groups = [];
+        foreach (['tax', 'receipt', 'additional'] as $key) {
+            $group = $printData[$key];
+            $groups[$key] = [
+                'label' => $group['label'] ?? '',
+                'number' => $group['number'] ?? '',
+                'rows' => $this->buildRows($group['items'] ?? collect(), $key, $currency),
+                'subtotal' => (float) ($group['subtotal'] ?? 0),
+                'vat' => (float) ($group['vat'] ?? 0),
+                'total' => (float) ($group['total'] ?? 0),
+                'usd_subtotal' => (float) ($group['usd_subtotal'] ?? 0),
+            ];
+        }
+
+        $attachments = $this->collectAttachments($printData);
+
+        $html = View::make('admin.bookings.booking-invoices.pdf', [
+            'invoice' => $invoice,
+            'booking' => $invoice->booking,
+            'groups' => $groups,
+            'symbol' => $symbol,
+            'currency' => $currency,
+            'printData' => $printData,
+            'logoSrc' => $this->resolveLogoSrc($invoice),
+            'attachmentsSubtotal' => (float) ($groups['receipt']['total'] + $groups['additional']['total']),
+            'hasAdditional' => count($groups['additional']['rows']) > 0,
+            'imagesCount' => count($attachments),
+        ])->render();
+
+        $tempDir = storage_path('app/mpdf-tmp');
+        File::ensureDirectoryExists($tempDir);
+
+        $mpdf = new Mpdf([
+            'mode' => 'utf-8',
+            'format' => 'A4',
+            'default_font' => 'dejavusans',
+            'directionality' => 'rtl',
+            'margin_left' => 10,
+            'margin_right' => 10,
+            'margin_top' => 10,
+            'margin_bottom' => 12,
+            'margin_header' => 6,
+            'margin_footer' => 6,
+            'tempDir' => $tempDir,
+        ]);
+        $mpdf->SetTitle($this->buildFilename($invoice, false));
+        $mpdf->showImageErrors = false;
+        $mpdf->WriteHTML($html);
+
+        $added = 0;
+        $skipped = 0;
+        foreach ($attachments as $index => $attachment) {
+            $prepared = $this->prepareImage($attachment['path']);
+            if ($prepared === null) {
+                $skipped++;
+
+                continue;
+            }
+
+            $varName = 'att' . $index;
+            $mpdf->imageVars[$varName] = $prepared['binary'];
+
+            $caption = e($attachment['caption']);
+            $page = '<div style="text-align:center; font-size:11pt; font-weight:bold; color:#333; border-bottom:1px solid #999; padding-bottom:4px; margin-bottom:8px;">'
+                . 'مرفق ' . ($added + 1) . ' — ' . $caption
+                . '</div>'
+                . '<div style="text-align:center;">'
+                . '<img src="var:' . $varName . '" style="width:' . $prepared['w_mm'] . 'mm; height:' . $prepared['h_mm'] . 'mm;" />'
+                . '</div>';
+
+            $mpdf->AddPage();
+            $mpdf->WriteHTML($page);
+            unset($mpdf->imageVars[$varName]);
+            $added++;
+        }
+
+        $content = $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
+
+        return [
+            'content' => $content,
+            'filename' => $this->buildFilename($invoice),
+            'images_count' => $added,
+            'images_skipped' => $skipped,
+        ];
+    }
+
+    /**
+     * "{company} - {invoice number} - {booking number}.pdf"
+     */
+    public function buildFilename(Invoice $invoice, bool $withExtension = true): string
+    {
+        $invoice->loadMissing('booking.company');
+        $company = $invoice->booking?->company?->name;
+
+        $parts = array_filter([
+            $this->sanitizeFilePart((string) $company),
+            $this->sanitizeFilePart((string) $invoice->invoice_number),
+            $this->sanitizeFilePart((string) ($invoice->booking?->booking_number ?? '')),
+        ], fn ($p) => $p !== '');
+
+        $name = $parts ? implode(' - ', $parts) : 'invoice-' . $invoice->id;
+
+        return $withExtension ? $name . '.pdf' : $name;
+    }
+
+    private function sanitizeFilePart(string $value): string
+    {
+        $value = preg_replace('/\s*[\\\\\/]+\s*/u', '-', $value) ?? $value;
+        $value = preg_replace('/[:*?"<>|\x00-\x1F]+/u', ' ', $value) ?? $value;
+        $value = trim(preg_replace('/\s+/u', ' ', $value) ?? $value, " .\t\n\r");
+
+        return mb_substr($value, 0, 80);
+    }
+
+    private function resolveLogoSrc(Invoice $invoice): ?string
+    {
+        $privateCompany = $invoice->booking?->company?->privateCompany;
+        $file = $privateCompany?->getRawOriginal('logo');
+        if (! is_string($file) || $file === '') {
+            return null;
+        }
+
+        $absolute = storage_path('app/public/private_companies/' . ltrim($file, '/'));
+        if (! is_file($absolute)) {
+            return null;
+        }
+
+        $mime = @mime_content_type($absolute) ?: 'image/png';
+
+        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($absolute));
+    }
+
+    /**
+     * @return array<int, array{no:int, title:string, details:array<int,string>, note:?string, amount:string, has_image:bool}>
+     */
+    private function buildRows(Collection $items, string $section, string $currency): array
+    {
+        $rows = [];
+        $no = 0;
+
+        foreach ($items as $item) {
+            $no++;
+
+            if ($item instanceof BookingContainer) {
+                $rows[] = [
+                    'no' => $no,
+                    'title' => 'حاوية رقم: ' . ($item->container_no ?? ''),
+                    'details' => array_values(array_filter([
+                        'مقاس ونوع: ' . ($item->container?->full_name ?? ''),
+                        'تاريخ: ' . ($item->arrival_date ?? ''),
+                        'خروج: ' . ($item->departure?->title ?? 'N/A')
+                            . ' | وجهة: ' . ($item->loading?->title ?? 'N/A')
+                            . ' | تعتيق: ' . ($item->aging?->title ?? 'N/A'),
+                    ])),
+                    'note' => null,
+                    'amount' => InvoiceCurrency::formatLine($item, $currency),
+                    'has_image' => false,
+                ];
+
+                continue;
+            }
+
+            if ($item instanceof BookingService) {
+                $name = $this->safeFullName($item);
+                $rows[] = [
+                    'no' => $no,
+                    'title' => $this->displayServiceName($name, $section),
+                    'details' => ['المندوب / المشرف: ' . ($item->responsible_name ?: '—')],
+                    'note' => filled($item->note) ? (string) $item->note : null,
+                    'amount' => InvoiceCurrency::formatLine($item, $currency),
+                    'has_image' => $this->resolveServiceImagePath($item) !== null,
+                ];
+
+                continue;
+            }
+
+            if (is_object($item) && ($item->type ?? null) === 'grouped_receipt') {
+                $rawKey = trim((string) preg_replace('/\bوكيل\b/u', '', (string) ($item->group_key ?? 'عام')));
+                $rawKey = $rawKey !== '' ? $rawKey : 'عام';
+                $desc = trim((string) preg_replace('/^(ايصالات|إيصالات)\s*/iu', '', $rawKey));
+                $title = trim((string) preg_replace('/\s+/u', ' ', 'إيصالات ' . $desc));
+
+                $egp = (float) ($item->total_price ?? 0);
+                $usd = (float) ($item->usd_total ?? 0);
+                if ($usd > 0 && $egp > 0) {
+                    $amount = number_format($egp, 2) . ' ج.م + ' . number_format($usd, 2) . ' $';
+                } elseif ($usd > 0) {
+                    $amount = number_format($usd, 2) . ' $';
+                } else {
+                    $amount = number_format($egp, 2) . ' ' . InvoiceCurrency::symbol($currency);
+                }
+
+                $notes = (array) ($item->notes ?? []);
+                $hasImage = false;
+                foreach ($item->services ?? [] as $service) {
+                    if ($this->resolveServiceImagePath($service) !== null) {
+                        $hasImage = true;
+                        break;
+                    }
+                }
+                foreach ($item->expenses ?? [] as $expense) {
+                    if ($this->resolveExpenseImagePath($expense) !== null) {
+                        $hasImage = true;
+                        break;
+                    }
+                }
+
+                $rows[] = [
+                    'no' => $no,
+                    'title' => $title,
+                    'details' => [],
+                    'note' => $notes ? implode(' - ', $notes) : null,
+                    'amount' => $amount,
+                    'has_image' => $hasImage,
+                ];
+
+                continue;
+            }
+
+            if (is_object($item) && ($item->type ?? null) === 'agent_expense_attachment' && isset($item->expense)) {
+                $expense = $item->expense;
+                $rows[] = [
+                    'no' => $no,
+                    'title' => $this->expenseTitle($expense, $section),
+                    'details' => ['المندوب / المشرف: ' . ($expense->responsible_name ?: '—')],
+                    'note' => filled($expense->notes ?? null) ? (string) $expense->notes : null,
+                    'amount' => InvoiceCurrency::formatLine($expense, $currency),
+                    'has_image' => $this->resolveExpenseImagePath($expense) !== null,
+                ];
+
+                continue;
+            }
+
+            $rows[] = [
+                'no' => $no,
+                'title' => '—',
+                'details' => [],
+                'note' => null,
+                'amount' => number_format((float) ($item->price ?? 0), 2),
+                'has_image' => false,
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function safeFullName(BookingService $service): string
+    {
+        try {
+            return trim((string) $service->full_name);
+        } catch (\Throwable $e) {
+            return trim((string) ($service->service->name ?? ''));
+        }
+    }
+
+    private function displayServiceName(string $fullName, string $section): string
+    {
+        $normalized = str_replace(['أ', 'إ', 'آ', 'ٱ'], 'ا', mb_strtolower($fullName, 'UTF-8'));
+        $normalized = str_replace(['ى', 'ی'], 'ي', $normalized);
+
+        if (str_contains($normalized, 'ايصال') || str_contains($normalized, 'receipt')) {
+            $parts = preg_split('/(ايصالات|إيصالات)/iu', $fullName, 2, PREG_SPLIT_DELIM_CAPTURE);
+            $before = trim($parts[0] ?? '');
+            $after = trim($parts[2] ?? '');
+            $desc = $before !== '' ? $before : ($after !== '' ? $after : 'عام');
+
+            return 'إيصالات ' . $desc;
+        }
+
+        if ($section === 'additional') {
+            if (stripos($fullName, 'بيانه') !== false || stripos($fullName, 'بيانات') !== false || stripos($fullName, 'بياته') !== false) {
+                return 'خدمات بياتة';
+            }
+
+            return trim((string) preg_replace('/^الخدمة\s*:?\s*/iu', '', $fullName)) ?: $fullName;
+        }
+
+        return $fullName !== '' ? $fullName : '—';
+    }
+
+    private function expenseTitle(object $expense, string $section): string
+    {
+        $fullName = trim(($expense->service->name ?? '') . ' ' . ($expense->service->serviceCategory?->title ?? ''));
+        if ($fullName === '') {
+            $fullName = (string) ($expense->title ?? 'خدمات بياتة');
+        }
+        $fullName = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/إيصالات\s*وكيل|ايصالات\s*وكيل|إيصال\s*\(?\s*وكيل\s*\)?/iu', '', $fullName)));
+        if ($fullName === '') {
+            $fullName = 'خدمات بياتة';
+        }
+
+        $normalized = str_replace(['أ', 'إ', 'آ', 'ٱ'], 'ا', mb_strtolower($fullName, 'UTF-8'));
+        if ($section === 'receipt' || str_contains($normalized, 'ايصال')) {
+            $parts = preg_split('/(ايصالات|إيصالات|ايصال|إيصال)/iu', $fullName, 2, PREG_SPLIT_DELIM_CAPTURE);
+            $before = trim($parts[0] ?? '');
+            $after = trim($parts[2] ?? '');
+            $desc = $before !== '' ? $before : ($after !== '' ? $after : 'عام');
+            $desc = trim((string) preg_replace('/\bوكيل\b/u', '', $desc));
+
+            return trim((string) preg_replace('/\s+/u', ' ', 'إيصالات ' . ($desc !== '' ? $desc : 'عام')));
+        }
+
+        return $fullName;
+    }
+
+    /**
+     * @return array<int, array{path:string, caption:string}>
+     */
+    private function collectAttachments(array $printData): array
+    {
+        $out = [];
+        $seen = [];
+
+        $push = function (?string $path, string $caption) use (&$out, &$seen) {
+            if ($path === null) {
+                return;
+            }
+            $real = realpath($path) ?: $path;
+            if (isset($seen[$real])) {
+                return;
+            }
+            $seen[$real] = true;
+            $out[] = ['path' => $path, 'caption' => $caption];
+        };
+
+        foreach (['tax', 'receipt', 'additional'] as $sectionKey) {
+            foreach ($printData[$sectionKey]['items'] ?? [] as $item) {
+                if ($item instanceof BookingService) {
+                    $push($this->resolveServiceImagePath($item), $this->displayServiceName($this->safeFullName($item), $sectionKey));
+
+                    continue;
+                }
+
+                if (is_object($item) && ($item->type ?? null) === 'grouped_receipt') {
+                    $label = 'إيصالات ' . trim((string) preg_replace('/^(ايصالات|إيصالات)\s*/iu', '', (string) ($item->group_key ?? '')));
+                    foreach ($item->services ?? [] as $service) {
+                        $push($this->resolveServiceImagePath($service), $label);
+                    }
+                    foreach ($item->expenses ?? [] as $expense) {
+                        $push($this->resolveExpenseImagePath($expense), $label);
+                    }
+
+                    continue;
+                }
+
+                if (is_object($item) && ($item->type ?? null) === 'agent_expense_attachment' && isset($item->expense)) {
+                    $push($this->resolveExpenseImagePath($item->expense), $this->expenseTitle($item->expense, $sectionKey));
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    private function resolveServiceImagePath(object $service): ?string
+    {
+        $raw = method_exists($service, 'getRawOriginal') ? $service->getRawOriginal('image') : ($service->image ?? null);
+        if (! is_string($raw) || trim($raw) === '' || preg_match('#^https?://#i', $raw)) {
+            return null;
+        }
+
+        $name = basename(str_replace('\\', '/', $raw));
+        $candidates = [
+            storage_path('app/public/services/' . $name),
+            public_path('storage/services/' . $name),
+            public_path('Admin/images/services/' . $name),
+            storage_path('app/public/' . ltrim(str_replace('\\', '/', $raw), '/')),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveExpenseImagePath(object $expense): ?string
+    {
+        $raw = $expense->image_agent_expenses ?? null;
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        $name = basename(str_replace('\\', '/', $raw));
+        $candidates = [
+            public_path('Admin/images/expenses/' . $name),
+            storage_path('app/public/expenses/' . $name),
+            public_path('storage/expenses/' . $name),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Downscale, auto-rotate and re-encode as JPEG so the final PDF stays reasonably small.
+     *
+     * @return array{binary:string, w_mm:float, h_mm:float}|null
+     */
+    private function prepareImage(string $path): ?array
+    {
+        if (! extension_loaded('gd')) {
+            return null;
+        }
+
+        try {
+            $data = @file_get_contents($path);
+            if ($data === false || $data === '') {
+                return null;
+            }
+
+            $src = @imagecreatefromstring($data);
+            unset($data);
+            if (! $src) {
+                return null;
+            }
+
+            if (function_exists('exif_read_data') && preg_match('/\.jpe?g$/i', $path)) {
+                $exif = @exif_read_data($path);
+                $orientation = (int) ($exif['Orientation'] ?? 1);
+                $angle = match ($orientation) {
+                    3 => 180,
+                    6 => -90,
+                    8 => 90,
+                    default => 0,
+                };
+                if ($angle !== 0) {
+                    $rotated = @imagerotate($src, $angle, 0);
+                    if ($rotated) {
+                        imagedestroy($src);
+                        $src = $rotated;
+                    }
+                }
+            }
+
+            $w = imagesx($src);
+            $h = imagesy($src);
+            if ($w < 1 || $h < 1) {
+                imagedestroy($src);
+
+                return null;
+            }
+
+            $scale = min(1.0, self::IMAGE_MAX_PX / max($w, $h));
+            $nw = max(1, (int) round($w * $scale));
+            $nh = max(1, (int) round($h * $scale));
+
+            $dst = imagecreatetruecolor($nw, $nh);
+            imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            imagedestroy($src);
+
+            ob_start();
+            imagejpeg($dst, null, 82);
+            $binary = (string) ob_get_clean();
+            imagedestroy($dst);
+
+            if ($binary === '') {
+                return null;
+            }
+
+            $ratio = min(self::PAGE_MAX_W_MM / $nw, self::PAGE_MAX_H_MM / $nh);
+
+            return [
+                'binary' => $binary,
+                'w_mm' => round($nw * $ratio, 1),
+                'h_mm' => round($nh * $ratio, 1),
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Invoice PDF: image skipped', ['path' => $path, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+}
