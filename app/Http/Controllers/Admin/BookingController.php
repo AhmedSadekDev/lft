@@ -589,6 +589,8 @@ class BookingController extends Controller
     }
     public function booking_notes(Booking $booking)
     {
+        $booking->loadMissing(['company', 'factory', 'bookingContainers', 'invoice']);
+
         $notes = Note::forBooking($booking)
             ->with('images')
             ->orderByDesc('id')
