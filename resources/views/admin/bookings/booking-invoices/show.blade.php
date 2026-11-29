@@ -58,14 +58,14 @@
 
             .logo-container {
                 min-width: 0 !important;
-                max-width: 130px !important;
+                max-width: 220px !important;
             }
 
             .logo-container img,
             .logo-container svg,
             .logo-image {
-                max-width: 120px !important;
-                max-height: 64px !important;
+                max-width: 200px !important;
+                max-height: 110px !important;
                 width: auto !important;
                 height: auto !important;
                 object-fit: contain !important;
@@ -301,7 +301,7 @@
                 <div class="invoice" style="overflow: visible;">
                     <div style="text-align: center; margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 8px;">
                         <div style="font-size: 13px; font-weight: 700;">
-                            رقم: {{ $invoice->invoice_number ?? '' }}-R/S
+                            رقم: <span dir="ltr" style="direction:ltr; unicode-bidi:isolate; display:inline-block;">{{ $invoice->invoice_number ?? '' }}-R/S</span>
                             &nbsp;|&nbsp;
                             التاريخ: {{ optional($invoice->created_at)->format('d-m-Y') }}
                         </div>
@@ -367,7 +367,7 @@
             <div class="attachments-print-page detailed-page-break" style="padding-top: 12px;">
                 <div style="text-align: center; margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 8px;">
                     <div style="font-size: 13px; font-weight: 700;">
-                        رقم: {{ $invoice->invoice_number ?? '' }}-R/S
+                        رقم: <span dir="ltr" style="direction:ltr; unicode-bidi:isolate; display:inline-block;">{{ $invoice->invoice_number ?? '' }}-R/S</span>
                         &nbsp;|&nbsp;
                         التاريخ: {{ optional($invoice->created_at)->format('d-m-Y') }}
                     </div>
@@ -417,13 +417,12 @@
         <div class="print" id="printableAreaCombined"
              style="width: 100%; margin: 0; padding: 12px 16px; background: #fff;">
             <div class="invoice" style="overflow: visible;">
-                <div style="text-align: center; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 8px;">
-                    <h2 style="font-family: 'Cairo', sans-serif; font-size: 18px; margin: 0 0 4px;">كشف حساب / فاتورة مجمّعة</h2>
-                    <div style="font-size: 13px;">
-                        رقم: {{ $invoice->invoice_number ?? '' }}
-                        &nbsp;|&nbsp;
-                        التاريخ: {{ optional($invoice->created_at)->format('d-m-Y') }}
-                    </div>
+                {{-- Company / booking data + invoice number (same block as the invoice paper) --}}
+                <div style="margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 8px;">
+                    @include('admin.components.booking-invoices.printing.letterhead', [
+                        'document_title' => 'كشف حساب',
+                        'document_number' => $invoice->invoice_number,
+                    ])
                 </div>
 
                 @include('admin.components.booking-invoices.printing.table.layout', [
@@ -466,7 +465,7 @@
                 '.letterhead-footer, .watermark { display: none !important; }' +
                 '.letterhead-header { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important;' +
                 ' padding: 6px 8px !important; margin: 0 0 8px 0 !important; }' +
-                '.logo-image, .logo-container img, .logo-container svg { max-width: 100px !important; max-height: 56px !important;' +
+                '.logo-image, .logo-container img, .logo-container svg { max-width: 200px !important; max-height: 110px !important;' +
                 ' width: auto !important; height: auto !important; object-fit: contain !important; }' +
                 '.invoice-title-banner { background: #DC143C !important; }' +
                 'table { width: 100% !important; max-width: 100% !important; table-layout: fixed !important; border-collapse: collapse; word-wrap: break-word; }' +

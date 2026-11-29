@@ -20,9 +20,9 @@ class InvoicePdfBuilder
 {
     private const IMAGE_MAX_PX = 1600;
 
-    private const PAGE_MAX_W_MM = 188;
+    private const PAGE_MAX_W_MM = 174;
 
-    private const PAGE_MAX_H_MM = 225;
+    private const PAGE_MAX_H_MM = 210;
 
     /**
      * @param  array  $printData  Output of InvoicePrintBuilder::build()
@@ -106,11 +106,15 @@ class InvoicePdfBuilder
             $mpdf->imageVars[$varName] = $prepared['binary'];
 
             $caption = e($attachment['caption']);
-            $page = '<div style="text-align:center; font-size:11pt; font-weight:bold; color:#333; border-bottom:1px solid #999; padding-bottom:4px; margin-bottom:8px;">'
+            $number = e((string) $invoice->invoice_number);
+            $page = '<div style="border:2px solid #DC143C; border-radius:8px; padding:8px;">'
+                . '<div style="background-color:#DC143C; border-radius:6px; padding:6px 10px; margin-bottom:8px; color:#ffffff; font-weight:bold; font-size:10.5pt; text-align:center;">'
                 . 'مرفق ' . ($added + 1) . ' — ' . $caption
+                . ' &nbsp;|&nbsp; فاتورة <span dir="ltr">' . $number . '</span>'
                 . '</div>'
                 . '<div style="text-align:center;">'
                 . '<img src="var:' . $varName . '" style="width:' . $prepared['w_mm'] . 'mm; height:' . $prepared['h_mm'] . 'mm;" />'
+                . '</div>'
                 . '</div>';
 
             $mpdf->AddPage();
@@ -161,13 +165,22 @@ class InvoicePdfBuilder
     {
         $privateCompany = $invoice->booking?->company?->privateCompany;
         $file = $privateCompany?->getRawOriginal('logo');
-        if (! is_string($file) || $file === '') {
-            return null;
+
+        $absolute = null;
+        if (is_string($file) && $file !== '') {
+            $candidate = storage_path('app/public/private_companies/' . ltrim($file, '/'));
+            if (is_file($candidate)) {
+                $absolute = $candidate;
+            }
         }
 
-        $absolute = storage_path('app/public/private_companies/' . ltrim($file, '/'));
-        if (! is_file($absolute)) {
-            return null;
+        // Default brand logo (same as the on-screen invoice).
+        if ($absolute === null) {
+            $default = public_path('assets/media/logos/leader-for-trans.png');
+            if (! is_file($default)) {
+                return null;
+            }
+            $absolute = $default;
         }
 
         $mime = @mime_content_type($absolute) ?: 'image/png';
@@ -189,14 +202,16 @@ class InvoicePdfBuilder
             if ($item instanceof BookingContainer) {
                 $rows[] = [
                     'no' => $no,
-                    'title' => 'حاوية رقم: ' . ($item->container_no ?? ''),
-                    'details' => array_values(array_filter([
-                        'مقاس ونوع: ' . ($item->container?->full_name ?? ''),
-                        'تاريخ: ' . ($item->arrival_date ?? ''),
-                        'خروج: ' . ($item->departure?->title ?? 'N/A')
-                            . ' | وجهة: ' . ($item->loading?->title ?? 'N/A')
-                            . ' | تعتيق: ' . ($item->aging?->title ?? 'N/A'),
-                    ])),
+                    'title' => '',
+                    'cols' => 3,
+                    'fields' => [
+                        ['رقم الحاوية:', (string) ($item->container_no ?? ''), true],
+                        ['مقاس ونوع:', (string) ($item->container?->full_name ?? ''), false],
+                        ['تاريخ:', (string) ($item->arrival_date ?? ''), false],
+                        ['خروج:', (string) ($item->departure?->title ?? 'N/A'), false],
+                        ['وجهة:', (string) ($item->loading?->title ?? 'N/A'), false],
+                        ['تعتيق:', (string) ($item->aging?->title ?? 'N/A'), false],
+                    ],
                     'note' => null,
                     'amount' => InvoiceCurrency::formatLine($item, $currency),
                     'has_image' => false,
@@ -210,7 +225,8 @@ class InvoicePdfBuilder
                 $rows[] = [
                     'no' => $no,
                     'title' => $this->displayServiceName($name, $section),
-                    'details' => ['المندوب / المشرف: ' . ($item->responsible_name ?: '—')],
+                    'cols' => 2,
+                    'fields' => [['المندوب / المشرف:', (string) ($item->responsible_name ?: '—'), false]],
                     'note' => filled($item->note) ? (string) $item->note : null,
                     'amount' => InvoiceCurrency::formatLine($item, $currency),
                     'has_image' => $this->resolveServiceImagePath($item) !== null,
@@ -253,7 +269,8 @@ class InvoicePdfBuilder
                 $rows[] = [
                     'no' => $no,
                     'title' => $title,
-                    'details' => [],
+                    'cols' => 2,
+                    'fields' => [],
                     'note' => $notes ? implode(' - ', $notes) : null,
                     'amount' => $amount,
                     'has_image' => $hasImage,
@@ -267,7 +284,8 @@ class InvoicePdfBuilder
                 $rows[] = [
                     'no' => $no,
                     'title' => $this->expenseTitle($expense, $section),
-                    'details' => ['المندوب / المشرف: ' . ($expense->responsible_name ?: '—')],
+                    'cols' => 2,
+                    'fields' => [['المندوب / المشرف:', (string) ($expense->responsible_name ?: '—'), false]],
                     'note' => filled($expense->notes ?? null) ? (string) $expense->notes : null,
                     'amount' => InvoiceCurrency::formatLine($expense, $currency),
                     'has_image' => $this->resolveExpenseImagePath($expense) !== null,
@@ -279,7 +297,8 @@ class InvoicePdfBuilder
             $rows[] = [
                 'no' => $no,
                 'title' => '—',
-                'details' => [],
+                'cols' => 2,
+                'fields' => [],
                 'note' => null,
                 'amount' => number_format((float) ($item->price ?? 0), 2),
                 'has_image' => false,

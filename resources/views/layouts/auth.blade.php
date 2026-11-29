@@ -40,7 +40,7 @@
         <div class="lft-login-card-container">
             <div class="lft-login-brand-header">
                 <div class="lft-login-logo-tile">
-                    <img src="{{ asset('assets/media/logo.png') }}" alt="Leader for Trans" width="72" height="72" decoding="async">
+                    <img src="{{ asset('assets/media/logo.png') }}" alt="Leader for Trans" decoding="async">
                 </div>
                 <div class="lft-login-brand-name">Leader for Trans</div>
                 <div class="lft-login-brand-tagline">منظومة التجارة والأعمال الرقمية</div>

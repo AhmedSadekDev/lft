@@ -19,6 +19,13 @@
     if (! $logoSrc && is_string($logoUrl) && $logoUrl !== '') {
         $logoSrc = $logoUrl;
     }
+    // Default brand logo (large, crisp) when the private company has no logo of its own.
+    if (! $logoSrc) {
+        $defaultLogo = public_path('assets/media/logos/leader-for-trans.png');
+        if (is_file($defaultLogo)) {
+            $logoSrc = 'data:image/png;base64,' . base64_encode((string) file_get_contents($defaultLogo));
+        }
+    }
 
     // السجل التجاري والرقم الضريبي من الشركة الخاصة
     $privateCompanyTaxNo = $privateCompany->tax_no ?? "";
@@ -85,14 +92,14 @@
             order: 1 !important;
             flex: 0 0 auto !important;
             min-width: 0 !important;
-            max-width: 110px !important;
+            max-width: 210px !important;
         }
 
         .logo-container img,
         .logo-container svg,
         .logo-image {
-            max-width: 100px !important;
-            max-height: 56px !important;
+            max-width: 200px !important;
+            max-height: 110px !important;
             width: auto !important;
             height: auto !important;
             object-fit: contain !important;
@@ -161,7 +168,7 @@
             flex: 0 0 auto;
             display: flex;
             align-items: center;
-            max-width: 140px;
+            max-width: 220px;
         ">
             @if($logoSrc)
                 <img src="{{ $logoSrc }}"
@@ -171,8 +178,8 @@
                      decoding="sync"
                      onerror="this.style.display='none';this.nextElementSibling.style.display='block';"
                      style="
-                        max-width: 100px;
-                        max-height: 56px;
+                        max-width: 200px;
+                        max-height: 110px;
                         width: auto;
                         height: auto;
                         object-fit: contain;
@@ -282,7 +289,7 @@
                         : 'فاتورة رقم:';
                 @endphp
                 <span style="color: #fff; font-weight: 600; font-size: 11px;">{{ $numberLabel }}</span>
-                <span style="color: #fff; font-size: 12px; font-weight: 700;">{{ $resolvedDocumentNumber }}</span>
+                <span dir="ltr" style="color: #fff; font-size: 12px; font-weight: 700; direction: ltr; unicode-bidi: isolate;">{{ $resolvedDocumentNumber }}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 4px;">
                 <span style="color: #fff; font-weight: 600; font-size: 11px;">التاريخ:</span>
