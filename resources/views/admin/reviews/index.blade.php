@@ -40,13 +40,13 @@
                             </td>
                             <td>{{$review->created_at}}</td>
                             <td>
-                                @if(auth()->user()->hasPermissionTo('sponsers.update'))
+                                @if(auth()->user()->hasPermissionTo('reviews.update'))
                                 <a href="{{route('reviews.edit',$review->id)}}" class="btn btn-icon btn-light btn-hover-primary btn-sm mx-3">
                                     <i class="fas fa-edit text-primary"></i>
                                 </a>
                                 @endif
 
-                                @if(auth()->user()->hasPermissionTo('sponsers.delete'))
+                                @if(auth()->user()->hasPermissionTo('reviews.delete'))
                                     <button class="btn btn-icon btn-light btn-hover-danger btn-sm delete" onclick="Delete('{{ $review->id }}')">
                                         <i class="fas fa-trash text-danger"></i>
                                     </button>

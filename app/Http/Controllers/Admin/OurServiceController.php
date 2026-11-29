@@ -12,7 +12,7 @@ class OurServiceController extends Controller
     {
         $this->middleware('permission:ourServices.index')->only('index');
         $this->middleware('permission:ourServices.create')->only(['create', 'store']);
-        $this->middleware('permission:ourServices.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:ourServices.update|ourServices.udpate')->only(['edit', 'update']);
         $this->middleware('permission:ourServices.delete')->only('destroy');
     }
     /**

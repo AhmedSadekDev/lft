@@ -17,7 +17,7 @@ class ServiceController extends Controller
     {
         $this->middleware('permission:services.index')->only('index');
         $this->middleware('permission:services.create')->only(['create', 'store']);
-        $this->middleware('permission:services.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:services.update|services.udpate')->only(['edit', 'update']);
         $this->middleware('permission:services.delete')->only('destroy');
     }
     /**

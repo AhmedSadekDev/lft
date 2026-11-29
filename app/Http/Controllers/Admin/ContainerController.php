@@ -19,7 +19,7 @@ class ContainerController extends Controller
     {
         $this->middleware('permission:containers.index')->only('index');
         $this->middleware('permission:containers.create')->only(['create', 'store']);
-        $this->middleware('permission:containers.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:containers.update|containers.udpate')->only(['edit', 'update']);
         $this->middleware('permission:containers.delete')->only('destroy');
     }
     /**

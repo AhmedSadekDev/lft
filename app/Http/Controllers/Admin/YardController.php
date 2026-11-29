@@ -13,7 +13,7 @@ class YardController extends Controller
     {
         $this->middleware('permission:yards.index')->only('index');
         $this->middleware('permission:yards.create')->only(['create', 'store']);
-        $this->middleware('permission:yards.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:yards.update|yards.udpate')->only(['edit', 'update']);
         $this->middleware('permission:yards.delete')->only('destroy');
     }
     /**

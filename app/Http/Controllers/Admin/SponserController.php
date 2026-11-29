@@ -13,7 +13,7 @@ class SponserController extends Controller
     {
         $this->middleware('permission:sponsers.index')->only('index');
         $this->middleware('permission:sponsers.create')->only(['create', 'store']);
-        $this->middleware('permission:sponsers.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:sponsers.update|sponsers.udpate')->only(['edit', 'update']);
         $this->middleware('permission:sponsers.delete')->only('destroy');
     }
     /**

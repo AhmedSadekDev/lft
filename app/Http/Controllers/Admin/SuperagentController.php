@@ -27,7 +27,7 @@ class SuperagentController extends Controller
 
         $this->middleware('permission:superagents.index')->only('index');
         $this->middleware('permission:superagents.create')->only(['create', 'store']);
-        $this->middleware('permission:superagents.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:superagents.update|superagents.udpate')->only(['edit', 'update']);
         $this->middleware('permission:superagents.delete')->only('destroy');
     }
     public function index()

@@ -12,7 +12,7 @@ class ContactUsController extends Controller
     {
         $this->middleware('permission:contactUs.index')->only('index');
         $this->middleware('permission:contactUs.create')->only(['create', 'store']);
-        $this->middleware('permission:contactUs.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:contactUs.update|contactUs.udpate')->only(['edit', 'update']);
         $this->middleware('permission:contactUs.delete')->only('destroy');
     }
     /**

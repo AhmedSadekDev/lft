@@ -22,7 +22,7 @@ class ShipmentController extends Controller
     {
         $this->middleware('permission:shipments.index')->only('index');
         $this->middleware('permission:shipments.create')->only(['create', 'store']);
-        $this->middleware('permission:shipments.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:shipments.update|shipments.udpate')->only(['edit', 'update']);
         $this->middleware('permission:shipments.delete')->only('destroy');
     }
     public function index(Request $request, $id)

@@ -31,10 +31,19 @@ class InvoicePublicCodeNumberTest extends TestCase
         });
     }
 
-    public function test_invoice_number_uses_public_code_and_yearly_serial(): void
+    public function test_invoice_number_uses_public_code_and_per_company_yearly_serial(): void
     {
         $year = date('Y');
-        DB::table('invoices')->insert(['invoice_number' => $year.'-006-012', 'booking_id' => 99]);
+        $companySixBooking = Booking::create([
+            'booking_number' => 'OLD-6',
+            'public_code' => '11111',
+            'company_id' => 6,
+        ]);
+        DB::table('invoices')->insert([
+            'invoice_number' => $year.'-11111-012',
+            'booking_id' => $companySixBooking->id,
+        ]);
+        DB::table('invoices')->insert(['invoice_number' => $year.'-99999-445', 'booking_id' => 99]);
 
         $booking = Booking::create([
             'booking_number' => 'SHIP-1',
@@ -54,7 +63,7 @@ class InvoicePublicCodeNumberTest extends TestCase
             'public_code' => '71933',
             'company_id' => 7,
         ]);
-        $this->assertSame($year.'-71933-014', Invoice::getNextInvoiceNumberForBooking($booking2));
+        $this->assertSame($year.'-71933-001', Invoice::getNextInvoiceNumberForBooking($booking2));
     }
 
     public function test_booking_auto_assigns_five_digit_public_code(): void

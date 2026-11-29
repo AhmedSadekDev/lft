@@ -18,7 +18,7 @@ class RolesController extends Controller
     {
         $this->middleware('permission:permissions.index')->only('index');
         $this->middleware('permission:permissions.create')->only(['create', 'store']);
-        $this->middleware('permission:permissions.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:permissions.update|permissions.udpate')->only(['edit', 'update']);
         $this->middleware('permission:permissions.delete')->only('destroy');
     }
 

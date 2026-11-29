@@ -16,10 +16,10 @@ class VaultController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:vault.index')->only(['index', 'spend']);
-        $this->middleware('permission:vault.create')->only(['create', 'store']);
-        $this->middleware('permission:vault.udpate')->only(['edit', 'udpate']);
-        $this->middleware('permission:vault.delete')->only('destroy');
+        $this->middleware('permission:vaults.index|vault.index')->only(['index', 'spend']);
+        $this->middleware('permission:vaults.create|vault.create')->only(['create', 'store']);
+        $this->middleware('permission:vaults.update|vault.update|vaults.udpate|vault.udpate')->only(['edit', 'update']);
+        $this->middleware('permission:vaults.delete|vault.delete')->only('destroy');
     }
     /**
      * Display a listing of the resource.

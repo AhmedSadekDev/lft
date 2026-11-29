@@ -15,7 +15,7 @@ class BranchController extends Controller
      {
         $this->middleware('permission:branches.index')->only('index');
         $this->middleware('permission:branches.create')->only(['create', 'store']);
-        $this->middleware('permission:branches.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:branches.update|branches.udpate')->only(['edit', 'update']);
         $this->middleware('permission:branches.delete')->only('destroy');
      }
     

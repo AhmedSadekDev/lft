@@ -12,7 +12,7 @@ class ShippingAgentController extends Controller
     {
         $this->middleware('permission:shippingAgents.index')->only('index');
         $this->middleware('permission:shippingAgents.create')->only(['create', 'store']);
-        $this->middleware('permission:shippingAgents.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:shippingAgents.update|shippingAgents.udpate')->only(['edit', 'update']);
         $this->middleware('permission:shippingAgents.delete')->only('destroy');
     }
     /**

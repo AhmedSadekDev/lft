@@ -91,38 +91,49 @@ class Invoice extends Model
     }
 
     /**
-     * أعلى مسلسل فاتورة (الجزء الأخير ###) في السنة — عبر كل الشركات/الأكواد.
-     * يضم التنسيق القديم YYYY-XXX-### والتنسيق الجديد YYYY-XXXXX-###.
+     * أعلى مسلسل فاتورة (الجزء الأخير) لهذه الشركة في هذه السنة.
+     * كل شركة لها مسلسل مستقل، ويبدأ من جديد مع السنة الجديدة.
      */
-    protected static function maxInvoiceSequenceForYear(string $year): int
+    protected static function maxInvoiceSequenceForCompanyYear(int $companyId, string $year): int
     {
-        $max = 0;
-        self::where('invoice_number', 'like', $year . '-%')
-            ->select(['id', 'invoice_number'])
-            ->orderBy('id')
-            ->chunkById(500, function ($rows) use (&$max) {
-                foreach ($rows as $row) {
-                    if (preg_match('/-(\d{3})$/', (string) $row->invoice_number, $matches)) {
-                        $max = max($max, (int) $matches[1]);
-                    }
+        $numbers = self::query()
+            ->where('invoice_number', 'like', $year . '-%')
+            ->whereHas('booking', function ($query) use ($companyId) {
+                if ($companyId > 0) {
+                    $query->where('company_id', $companyId);
+                } else {
+                    $query->whereNull('company_id');
                 }
-            });
+            })
+            ->pluck('invoice_number');
+
+        $max = 0;
+        foreach ($numbers as $number) {
+            if (preg_match('/-(\d+)$/', (string) $number, $matches)) {
+                $max = max($max, (int) $matches[1]);
+            }
+        }
 
         return $max;
     }
 
+    protected static function formatInvoiceNumber(string $year, string $publicCode, int $sequence): string
+    {
+        return $year . '-' . $publicCode . '-' . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+    }
+
     /**
-     * تنسيق رقم الفاتورة: YYYY-{public_code}-###  
-     * السنة + الرقم الداخلي العشوائي للحجز (5 أرقام) + مسلسل عام حسب ترتيب إنشاء الفواتير في السنة.
-     * مثال: 2026-48291-015
+     * تنسيق رقم الفاتورة: YYYY-{public_code}-###
+     * السنة + الكود الداخلي للحجز (5 أرقام) + مسلسل هذه الشركة فقط داخل السنة.
+     * مثال: أول فاتورة للشركة 2026-48291-001، والتالية 2026-71002-002.
      */
     public static function getNextInvoiceNumberForBooking(Booking $booking): string
     {
         $year = date('Y');
         $publicCode = $booking->ensurePublicCode();
-        $nextSequence = self::maxInvoiceSequenceForYear($year) + 1;
+        $nextSequence = self::maxInvoiceSequenceForCompanyYear((int) $booking->company_id, $year) + 1;
 
-        return $year . '-' . $publicCode . '-' . str_pad((string) $nextSequence, 3, '0', STR_PAD_LEFT);
+        return self::formatInvoiceNumber($year, $publicCode, $nextSequence);
     }
 
     /**
@@ -136,13 +147,14 @@ class Invoice extends Model
         }
 
         $year = date('Y');
-        $nextSequence = self::maxInvoiceSequenceForYear($year) + 1;
+        $nextSequence = self::maxInvoiceSequenceForCompanyYear($company_id, $year) + 1;
 
-        return $year . '-00000-' . str_pad((string) $nextSequence, 3, '0', STR_PAD_LEFT);
+        return self::formatInvoiceNumber($year, '00000', $nextSequence);
     }
 
     /**
      * يخصص رقم فاتورة فريد داخل المعاملة الحالية للحجز.
+     * المسلسل يُحسب على فواتير نفس الشركة في نفس السنة.
      */
     public static function allocateUniqueInvoiceNumber(Booking|int $bookingOrCompanyId, ?string $preferred = null): string
     {
@@ -153,21 +165,29 @@ class Invoice extends Model
         abort_unless($booking, 422, 'الحجز مطلوب لتوليد رقم الفاتورة');
 
         $year = date('Y');
+        $companyId = (int) $booking->company_id;
         $publicCode = $booking->ensurePublicCode();
 
-        // قفل فواتير السنة لتفادي تزامن مسلسلين متطابقين
-        self::where('invoice_number', 'like', $year . '-%')
+        self::query()
+            ->where('invoice_number', 'like', $year . '-%')
+            ->whereHas('booking', function ($query) use ($companyId) {
+                if ($companyId > 0) {
+                    $query->where('company_id', $companyId);
+                } else {
+                    $query->whereNull('company_id');
+                }
+            })
             ->lockForUpdate()
-            ->get(['id', 'invoice_number']);
+            ->get(['id']);
 
         $preferred = is_string($preferred) ? trim($preferred) : '';
         if ($preferred !== '' && ! self::where('invoice_number', $preferred)->exists()) {
             return $preferred;
         }
 
-        $sequence = self::maxInvoiceSequenceForYear($year) + 1;
+        $sequence = self::maxInvoiceSequenceForCompanyYear($companyId, $year) + 1;
         for ($i = 0; $i < 1000; $i++, $sequence++) {
-            $candidate = $year . '-' . $publicCode . '-' . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+            $candidate = self::formatInvoiceNumber($year, $publicCode, $sequence);
             if (! self::where('invoice_number', $candidate)->exists()) {
                 return $candidate;
             }

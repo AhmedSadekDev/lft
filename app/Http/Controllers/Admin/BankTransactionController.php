@@ -24,10 +24,10 @@ class BankTransactionController extends Controller
 
     public function __construct()
     {
-        $this->middleware('permission:bank.index')->only('index');
-        $this->middleware('permission:bank.create')->only(['create', 'store']);
-        $this->middleware('permission:bank.udpate')->only(['edit', 'udpate']);
-        $this->middleware('permission:bank.delete')->only('destroy');
+        $this->middleware('permission:banks.index|bank.index')->only('index');
+        $this->middleware('permission:banks.create|bank.create')->only(['create', 'store']);
+        $this->middleware('permission:banks.update|bank.update|banks.udpate|bank.udpate')->only(['edit', 'update']);
+        $this->middleware('permission:banks.delete|bank.delete')->only('destroy');
     }
     public function index(Request $request, $id)
     {

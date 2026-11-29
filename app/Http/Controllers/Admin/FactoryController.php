@@ -13,7 +13,7 @@ class FactoryController extends Controller
     {
         $this->middleware('permission:factories.index')->only('index');
         $this->middleware('permission:factories.create')->only(['create', 'store']);
-        $this->middleware('permission:factories.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:factories.update|factories.udpate')->only(['edit', 'update']);
         $this->middleware('permission:factories.delete')->only('destroy');
     }
     /**

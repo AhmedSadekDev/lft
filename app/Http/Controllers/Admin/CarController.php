@@ -15,7 +15,7 @@ class CarController extends Controller
     {
         $this->middleware('permission:cars.index')->only('index');
         $this->middleware('permission:cars.create')->only(['create', 'store']);
-        $this->middleware('permission:cars.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:cars.update|cars.udpate')->only(['edit', 'update']);
         $this->middleware('permission:cars.delete')->only('destroy');
     }
     /**

@@ -13,7 +13,7 @@ class ReviewController extends Controller
     {
         $this->middleware('permission:reviews.index')->only('index');
         $this->middleware('permission:reviews.create')->only(['create', 'store']);
-        $this->middleware('permission:reviews.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:reviews.update|reviews.udpate')->only(['edit', 'update']);
         $this->middleware('permission:reviews.delete')->only('destroy');
     }
     /**

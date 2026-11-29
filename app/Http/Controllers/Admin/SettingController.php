@@ -13,7 +13,7 @@ class SettingController extends Controller
     {
         $this->middleware('permission:settings.index')->only('index');
         $this->middleware('permission:settings.create')->only(['create', 'store']);
-        $this->middleware('permission:settings.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:settings.update|settings.udpate')->only(['edit', 'update']);
         $this->middleware('permission:settings.delete')->only('destroy');
     }
     /**

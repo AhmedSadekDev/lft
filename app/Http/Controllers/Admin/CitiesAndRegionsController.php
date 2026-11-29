@@ -13,7 +13,7 @@ class CitiesAndRegionsController extends Controller
     {
         $this->middleware('permission:cities.index')->only('index');
         $this->middleware('permission:cities.create')->only(['create', 'store']);
-        $this->middleware('permission:cities.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:cities.update|cities.udpate')->only(['edit', 'update']);
         $this->middleware('permission:cities.delete')->only('destroy');
     }
     /**

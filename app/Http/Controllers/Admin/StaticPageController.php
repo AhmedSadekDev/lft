@@ -13,7 +13,7 @@ class StaticPageController extends Controller
     {
         $this->middleware('permission:staticPages.index')->only('index');
         $this->middleware('permission:staticPages.create')->only(['create', 'store']);
-        $this->middleware('permission:staticPages.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:staticPages.update|staticPages.udpate')->only(['edit', 'update']);
         $this->middleware('permission:staticPages.delete')->only('destroy');
     }
     /**

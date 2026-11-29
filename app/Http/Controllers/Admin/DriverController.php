@@ -15,7 +15,7 @@ class DriverController extends Controller
     {
         $this->middleware('permission:drivers.index')->only('index');
         $this->middleware('permission:drivers.create')->only(['create', 'store']);
-        $this->middleware('permission:drivers.udpate')->only(['edit', 'udpate']);
+        $this->middleware('permission:drivers.update|drivers.udpate')->only(['edit', 'update']);
         $this->middleware('permission:drivers.delete')->only('destroy');
     }
     /**
