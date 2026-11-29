@@ -258,6 +258,12 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::get("booking_papers/{booking}", [BookingController::class, "booking_papers"])->name("bookings.booking_papers");
     Route::post("storePapers", [BookingController::class, "storePapers"])->name("bookings.papers.store");
     Route::get("booking_notes/{booking}", [BookingController::class, "booking_notes"])->name("bookings.booking_notes");
+    Route::post("booking_notes/{booking}", [BookingController::class, "store_booking_note"])
+        ->middleware('permission:bookings.update')
+        ->name("bookings.booking_notes.store");
+    Route::delete("booking_notes/{booking}/{note}", [BookingController::class, "destroy_booking_note"])
+        ->middleware('permission:bookings.update')
+        ->name("bookings.booking_notes.destroy");
     Route::get("booking_container_papers/{booking}", [BookingController::class, "booking_container_papers"])->name("bookings.booking_container_papers");
     Route::get("booking_container_policies/{booking}", [BookingController::class, "booking_container_policies"])->name("bookings.booking_container_policies");
     Route::get("delivery-policies/{deliveryPolicy}/land-bol", [BookingController::class, "print_land_bol"])->name("bookings.delivery_policy_land_bol");

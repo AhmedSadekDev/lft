@@ -603,8 +603,14 @@
                                             @endif
                                         </td>
                                         <td>
-                                            <a href="{{ route('bookings.booking_notes', ['booking' => $booking->id]) }}" class="btn btn-sm btn-secondary">
+                                            @php $notesCount = $bookingNoteCounts[$booking->id] ?? 0; @endphp
+                                            <a href="{{ route('bookings.booking_notes', ['booking' => $booking->id]) }}"
+                                                class="btn btn-sm {{ $notesCount > 0 ? 'btn-warning font-weight-bold' : 'btn-secondary' }}"
+                                                title="{{ $notesCount > 0 ? 'يوجد ' . $notesCount . ' ملاحظة على هذا الحجز' : 'لا توجد ملاحظات' }}">
                                                 <i class="fas fa-sticky-note"></i> الملاحظات
+                                                @if ($notesCount > 0)
+                                                    <span class="badge badge-danger ml-1">{{ $notesCount }}</span>
+                                                @endif
                                             </a>
                                         </td>
                                         <td>

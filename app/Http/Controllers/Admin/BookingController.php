@@ -118,7 +118,10 @@ class BookingController extends Controller
 
         $companies = Company::query()->get();
 
-        return view('admin.bookings.index', compact('bookings', 'companies', 'stageCounts', 'currentStage'));
+        // Which bookings already carry notes (booking-level or agent-app container notes) — one query.
+        $bookingNoteCounts = Note::countsForBookings($bookings->getCollection());
+
+        return view('admin.bookings.index', compact('bookings', 'companies', 'stageCounts', 'currentStage', 'bookingNoteCounts'));
     }
 
     private function getCreateFormInputs()
@@ -586,14 +589,73 @@ class BookingController extends Controller
     }
     public function booking_notes(Booking $booking)
     {
-        $BookingContainer = BookingContainer::where('booking_id', $booking->id)->first();
-        $notes = Note::where('attached_id', $BookingContainer->id)->get();
+        $notes = Note::forBooking($booking)
+            ->with('images')
+            ->orderByDesc('id')
+            ->get();
+
         $input = [
             'booking'      => $booking,
             'notes'   => $notes,
         ];
 
         return view('admin.bookings.notes', $input);
+    }
+
+    public function store_booking_note(Request $request, Booking $booking)
+    {
+        $request->validate([
+            'notes'    => 'nullable|string|max:5000',
+            'images'   => 'nullable|array|max:10',
+            'images.*' => 'image|mimes:jpg,jpeg,png,webp,gif|max:10240',
+        ], [
+            'images.*.image' => 'الملف المرفوع يجب أن يكون صورة.',
+            'images.*.max'   => 'حجم الصورة يجب ألا يتجاوز 10 ميجابايت.',
+        ]);
+
+        $text = trim((string) $request->input('notes'));
+        if ($text === '' && ! $request->hasFile('images')) {
+            return back()->withInput()->with('error', 'اكتب ملاحظة أو أرفق صورة على الأقل.');
+        }
+
+        DB::transaction(function () use ($request, $booking, $text) {
+            $note = Note::create([
+                'attacher_id'   => auth()->id(),
+                'attacher_type' => \App\Models\User::class,
+                'attached_id'   => $booking->id,
+                'attached_type' => Booking::class,
+                'notes'         => $text,
+            ]);
+
+            foreach ((array) $request->file('images', []) as $file) {
+                Image::create([
+                    'image'          => $file->store('notes', 'public'),
+                    'imageable_id'   => $note->id,
+                    'imageable_type' => Note::class,
+                ]);
+            }
+        });
+
+        return redirect()->route('bookings.booking_notes', $booking->id)->with('success', 'تمت إضافة الملاحظة بنجاح');
+    }
+
+    public function destroy_booking_note(Booking $booking, Note $note)
+    {
+        $belongs = Note::forBooking($booking)->whereKey($note->id)->exists();
+        abort_unless($belongs, 404);
+
+        DB::transaction(function () use ($note) {
+            foreach ($note->images as $image) {
+                $raw = (string) $image->getRawOriginal('image');
+                if ($raw !== '' && ! str_starts_with($raw, 'http')) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete(ltrim($raw, '/'));
+                }
+                $image->delete();
+            }
+            $note->delete();
+        });
+
+        return redirect()->route('bookings.booking_notes', $booking->id)->with('success', 'تم حذف الملاحظة');
     }
 
     public function booking_container_papers(BookingContainer $booking)
