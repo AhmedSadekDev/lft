@@ -206,6 +206,15 @@ class BookingController extends Controller
                 }
             }
             BookingContainer::insert($dataBookingContainers);
+
+            // Reefer order: the sheet fields typed in the form apply to every truck of the order
+            // (each truck can be refined later from the booking page).
+            app(\App\Services\ReeferOrderService::class)->saveDetailsForBooking(
+                $booking,
+                (array) $request->input('reefer', []),
+                auth()->id()
+            );
+
             if ($request->hasFile('image')) {
                 $bookingPaper = BookingPaper::create([
                     'booking_id' => $booking->id,
@@ -279,7 +288,9 @@ class BookingController extends Controller
             'citiesAndRegions'  => CitiesAndRegions::pluck('title', 'id'),
             'deliveryPolices'   => DeliveryPolicy::whereHas('booking_containers', function($container) use($booking) {
                 $container->where('booking_id', $booking->id);
-            })->get()
+            })->get(),
+            // Reefer bookings only: sheet fields + 11-stage timeline per truck.
+            'reeferPanels'      => app(\App\Services\ReeferOrderService::class)->panelsForBooking($booking),
         ];
 
 

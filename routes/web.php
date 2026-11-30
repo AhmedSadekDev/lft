@@ -481,9 +481,9 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::put('follow-ups/{followUp}', [FollowUpController::class, 'update'])->name('follow_ups.update');
 
     // Reefer shipments are normal bookings (type 4); {reeferTrip} is the booking container (truck).
-    Route::resource('reefer-trips', AdminReeferTripController::class)->only(['index', 'show'])->names('reefer_trips');
-    Route::put('reefer-trips/{reeferTrip}/details', [AdminReeferTripController::class, 'updateDetails'])->name('reefer_trips.details');
-    Route::put('reefer-trips/{reeferTrip}/timeline', [AdminReeferTripController::class, 'updateTimeline'])->name('reefer_trips.timeline');
+    // There is no standalone reefer page: sheet + timeline are edited from the booking page.
+    Route::put('bookings/reefer/{reeferTrip}/details', [AdminReeferTripController::class, 'updateDetails'])->name('bookings.reefer.details');
+    Route::put('bookings/reefer/{reeferTrip}/timeline', [AdminReeferTripController::class, 'updateTimeline'])->name('bookings.reefer.timeline');
     // ----------------- USD vault / follow-ups / reefer trips -----------------
 
 

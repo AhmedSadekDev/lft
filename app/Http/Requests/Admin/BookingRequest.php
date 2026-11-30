@@ -74,6 +74,13 @@ class BookingRequest extends FormRequest
             // 'factoriesIDs.*'    => ['required', 'array'],
             // 'factoriesIDs.*'    => ['required', 'string', 'exists:factories,id'],
         ];
+        // Reefer sheet fields (only used when the order type is "برادات").
+        $rules['reefer'] = ['sometimes', 'nullable', 'array'];
+        $rules['reefer.notes'] = ['sometimes', 'nullable', 'string', 'max:5000'];
+        foreach (array_keys(\App\Models\BookingContainerReeferDetail::fields()) as $reeferField) {
+            $rules['reefer.' . $reeferField] = ['sometimes', 'nullable', 'string', 'max:191'];
+        }
+
         if (
             isset(request()->type_of_action)
             && !is_null(request('type_of_action'))

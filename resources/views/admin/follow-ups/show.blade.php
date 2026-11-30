@@ -28,8 +28,8 @@
                 @if($policy)
                     <div><strong>البوليصة:</strong> #{{ $policy->id }} — {{ $policy->driver?->name }} / {{ $policy->car?->car_number }}</div>
                 @endif
-                @if($container && $container->booking && \App\Services\ShipmentWorkflow::of($container->booking) === \App\Services\ShipmentWorkflow::REEFER && has_app_permission('reefer_trips.index'))
-                    <div><a href="{{ route('reefer_trips.show', $container->id) }}">بيانات البراد ومساره</a></div>
+                @if($container && $container->booking && \App\Services\ShipmentWorkflow::of($container->booking) === \App\Services\ShipmentWorkflow::REEFER)
+                    <div><a href="{{ route('bookings.show', $container->booking_id) }}#reefer-container-{{ $container->id }}">بيانات البراد ومساره</a></div>
                 @endif
             </div>
 

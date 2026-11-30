@@ -5,23 +5,22 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BookingContainer;
 use App\Models\BookingContainerReeferDetail;
-use App\Models\ContainerFollowUp;
 use App\Services\ContainerFollowUpService;
 use App\Services\ReeferOrderService;
 use App\Services\ReeferTripTrackingService;
-use App\Services\ShipmentWorkflow;
 use App\Support\ReeferTripStages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Reefer view over the normal bookings tables.
+ * Reefer write endpoints used by the booking page.
  *
  * A reefer shipment is a booking with type_of_action = 4 and each truck is one of its booking
  * containers. Nothing here creates a separate trip record: orders are created and edited in
- * the bookings screens, and this controller only adds the Hi-Freight sheet fields and the
- * 11-stage timeline (the same data the agent app reads and writes).
+ * the bookings screens (there is no standalone reefer-trips page), and this controller only
+ * saves the Hi-Freight sheet fields and the 11-stage timeline (the same data the agent app
+ * reads and writes).
  */
 class ReeferTripController extends Controller
 {
@@ -30,116 +29,8 @@ class ReeferTripController extends Controller
         private ReeferOrderService $reefer,
         private ReeferTripTrackingService $tracking
     ) {
-        $this->middleware('permission:reefer_trips.index')->only(['index', 'show']);
-        $this->middleware('permission:reefer_trips.manage')->except(['index', 'show']);
+        $this->middleware('permission:reefer_trips.manage');
     }
-
-    public function index(Request $request)
-    {
-        $detailsReady = ReeferOrderService::detailsTableReady();
-
-        $with = [
-            'booking:id,booking_number,public_code,type_of_action,company_id,created_at',
-            'booking.company:id,name',
-            'delivery_policies.driver:id,name',
-            'delivery_policies.car:id,car_number',
-            'delivery_policies.money_transfer',
-            'delivery_policies.reeferTripLegs',
-            'loading',
-        ];
-        if ($detailsReady) {
-            $with[] = 'reeferDetail';
-        }
-
-        $query = BookingContainer::query()
-            ->whereHas('booking', fn ($b) => ShipmentWorkflow::constrainBookings($b, [ShipmentWorkflow::REEFER]))
-            ->with($with)
-            ->latest('id');
-
-        if ($request->filled('q')) {
-            $q = trim((string) $request->q);
-            $query->where(function ($inner) use ($q, $detailsReady) {
-                $inner->where('container_no', 'like', "%{$q}%")
-                    ->orWhereHas('booking', fn ($b) => $b->where('booking_number', 'like', "%{$q}%")
-                        ->orWhere('public_code', 'like', "%{$q}%"))
-                    ->orWhereHas('delivery_policies.driver', fn ($d) => $d->where('name', 'like', "%{$q}%"))
-                    ->orWhereHas('delivery_policies.car', fn ($c) => $c->where('car_number', 'like', "%{$q}%"));
-                if ($detailsReady) {
-                    $inner->orWhereHas('reeferDetail', fn ($d) => $d->where('permit_number', 'like', "%{$q}%")
-                        ->orWhere('foreign_trailer', 'like', "%{$q}%")
-                        ->orWhere('bol_number', 'like', "%{$q}%")
-                        ->orWhere('certificate_no', 'like', "%{$q}%"));
-                }
-            });
-        }
-
-        if ($detailsReady && $request->filled('country')) {
-            $country = trim((string) $request->country);
-            $query->whereHas('reeferDetail', fn ($d) => $d->where('destination_country', 'like', "%{$country}%"));
-        }
-
-        $containers = $query->paginate(30)->appends($request->query());
-        $rows = $containers->getCollection()->map(fn (BookingContainer $c) => [
-            'container' => $c,
-            'info' => $this->reefer->summary($c),
-        ]);
-
-        return view('admin.reefer-trips.index', [
-            'detailsReady' => $detailsReady,
-            'containers' => $containers,
-            'rows' => $rows,
-            'q' => $request->get('q'),
-            'country' => $request->get('country'),
-        ]);
-    }
-
-    public function show(BookingContainer $reeferTrip)
-    {
-        $this->assertReefer($reeferTrip);
-
-        $load = [
-            'booking.company',
-            'booking.factory',
-            'loading',
-            'departure',
-            'aging',
-            'delivery_policies.driver',
-            'delivery_policies.car',
-            'delivery_policies.money_transfer',
-            'delivery_policies.reeferTripLegs',
-        ];
-        if (ReeferOrderService::detailsTableReady()) {
-            $load[] = 'reeferDetail';
-        }
-        $reeferTrip->load($load);
-
-        $policy = $this->reefer->latestPolicy($reeferTrip);
-        $policyIds = $reeferTrip->delivery_policies->pluck('id')->all();
-
-        $history = ContainerFollowUp::query()
-            ->with('creator:id,name')
-            ->where(function ($q) use ($reeferTrip, $policyIds) {
-                $q->where('booking_container_id', $reeferTrip->id);
-                if ($policyIds !== []) {
-                    $q->orWhereIn('delivery_policy_id', $policyIds);
-                }
-            })
-            ->orderByDesc('occurred_at')
-            ->orderByDesc('id')
-            ->get();
-
-        return view('admin.reefer-trips.show', [
-            'detailsReady' => ReeferOrderService::detailsTableReady(),
-            'container' => $reeferTrip,
-            'booking' => $reeferTrip->booking,
-            'policy' => $policy,
-            'info' => $this->reefer->summary($reeferTrip),
-            'detailFields' => BookingContainerReeferDetail::fields(),
-            'timeline' => $policy ? $this->tracking->buildTimeline($policy) : [],
-            'history' => $history,
-        ]);
-    }
-
     public function updateDetails(Request $request, BookingContainer $reeferTrip)
     {
         $this->assertReefer($reeferTrip);

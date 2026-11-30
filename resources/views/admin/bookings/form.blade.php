@@ -27,7 +27,30 @@
                         <p class="booking-form-section-desc">الشركة، المصنع، ورقم الحجز</p>
                     </div>
                 </div>
+                @php
+                    $reeferActionValue = (string) \App\Services\ShipmentWorkflow::REEFER;
+                    $selectedAction = isset($booking)
+                        ? ($booking->type_of_action ?? old('type_of_action'))
+                        : old('type_of_action');
+                    $orderKind = (string) $selectedAction === $reeferActionValue ? 'reefer' : 'transport';
+                    $reeferDetailsReady = \App\Services\ReeferOrderService::detailsTableReady();
+                @endphp
                 <div class="row">
+                    <div class="col-12">
+                        <div class="form-group">
+                            <label class="font-weight-bold d-block">نوع الطلب</label>
+                            <div class="d-flex flex-wrap" style="gap:10px;" id="order_kind_group">
+                                <label class="btn btn-outline-primary order-kind-option mb-0 {{ $orderKind === 'transport' ? 'active' : '' }}" style="min-width:160px;">
+                                    <input type="radio" class="order-kind-radio d-none" name="order_kind_ui" value="transport" {{ $orderKind === 'transport' ? 'checked' : '' }}>
+                                    <i class="fas fa-truck ml-1"></i> طلب نقل
+                                </label>
+                                <label class="btn btn-outline-primary order-kind-option mb-0 {{ $orderKind === 'reefer' ? 'active' : '' }}" style="min-width:160px;">
+                                    <input type="radio" class="order-kind-radio d-none" name="order_kind_ui" value="reefer" {{ $orderKind === 'reefer' ? 'checked' : '' }}>
+                                    <i class="fas fa-snowflake ml-1"></i> برادات
+                                </label>
+                            </div>
+                        </div>
+                    </div>
                     <div class="col-md-6">
                         <div class="form-group">
                             <label for="company_id">{{ __('main.company') }}</label>
@@ -137,7 +160,7 @@
                             @enderror
                         </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-6" id="type_of_action_col">
                         <div class="form-group">
                             {!! Form::label('type_of_action_input', __('admin.type_of_action')) !!}
                             {!! Form::select(
@@ -156,6 +179,51 @@
                         </div>
                     </div>
                 </div>
+            </section>
+
+            {{-- Reefer orders only: sheet fields (create) / pointer to the booking page (edit). --}}
+            <section class="booking-form-section reefer-only" id="reefer_section" style="display:none">
+                <div class="booking-form-section-head">
+                    <span class="booking-form-section-icon"><i class="fas fa-snowflake"></i></span>
+                    <div>
+                        <h2 class="booking-form-section-title">بيانات البراد</h2>
+                        <p class="booking-form-section-desc">
+                            @if (isset($booking))
+                                بيانات كل براد وأوقات مراحله بتتعدل من صفحة الطلب
+                            @else
+                                بتتطبق على كل براد في الطلب، وأوقات مراحل الرحلة بتظهر في صفحة الطلب أول ما المندوب يعمل البوليصة
+                            @endif
+                        </p>
+                    </div>
+                </div>
+                @if (! isset($booking))
+                    @if ($reeferDetailsReady)
+                        <div class="row">
+                            @foreach (\App\Models\BookingContainerReeferDetail::fields() as $reeferName => $reeferLabel)
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label for="reefer_{{ $reeferName }}">{{ $reeferLabel }}</label>
+                                        <input type="text" id="reefer_{{ $reeferName }}" name="reefer[{{ $reeferName }}]"
+                                               class="form-control" maxlength="191" value="{{ old('reefer.' . $reeferName) }}">
+                                        @error('reefer.' . $reeferName)
+                                            <span class="form-text text-danger">{{ $message }}</span>
+                                        @enderror
+                                    </div>
+                                </div>
+                            @endforeach
+                            <div class="col-12">
+                                <div class="form-group">
+                                    <label for="reefer_notes">ملاحظات</label>
+                                    <textarea id="reefer_notes" name="reefer[notes]" rows="2" class="form-control" maxlength="5000">{{ old('reefer.notes') }}</textarea>
+                                </div>
+                            </div>
+                        </div>
+                    @else
+                        <div class="alert alert-warning mb-0">
+                            حقول بيانات البراد غير مفعّلة بعد — طبّق <code>docs/sql/2026-11-30-reefer-details-on-booking-containers.sql</code>. الطلب هيتحفظ عادي.
+                        </div>
+                    @endif
+                @endif
             </section>
 
             <section class="booking-form-section">
@@ -628,6 +696,41 @@
             var type_of_action = $(this).val();
             thirdStep(type_of_action);
         });
+
+        // نوع الطلب: طلب نقل (الإجراءات العادية) أو برادات (type_of_action = 4 + بيانات البراد).
+        var REEFER_ACTION = '{{ $reeferActionValue }}';
+
+        function applyOrderKind(kind) {
+            var $select = $('#type_of_action_input');
+            var $reeferOption = $select.find('option[value="' + REEFER_ACTION + '"]');
+
+            $('.order-kind-option').removeClass('active');
+            $('.order-kind-radio[value="' + kind + '"]').prop('checked', true).closest('.order-kind-option').addClass('active');
+
+            if (kind === 'reefer') {
+                $reeferOption.prop('disabled', false).show();
+                $select.val(REEFER_ACTION);
+                $('#type_of_action_col').hide();
+                $('#reefer_section').show();
+            } else {
+                $reeferOption.prop('disabled', true).hide();
+                if ($select.val() === REEFER_ACTION) {
+                    $select.val('');
+                }
+                $('#type_of_action_col').show();
+                $('#reefer_section').hide();
+            }
+            // '' == 0 is true in JS, so never feed an empty choice to thirdStep().
+            if ($select.val() !== '' && $select.val() !== null) {
+                thirdStep($select.val());
+            }
+        }
+
+        $(document).on('change', '.order-kind-radio', function() {
+            applyOrderKind($(this).val());
+        });
+
+        applyOrderKind('{{ $orderKind }}');
 
         function thirdStep(type_of_action) {
             // التستيف والصادر البرادات بيانات حاوياتهما مثل التصدير.

@@ -405,6 +405,11 @@
             </div>
         </div>
 
+        @if (isset($reeferPanels) && $reeferPanels->isNotEmpty())
+            <!-- Reefer data (sheet + timeline) -->
+            @include('admin.bookings.partials.reefer-panels')
+        @endif
+
         <!-- Services Section -->
         <div class="booking-section-card">
             <div class="booking-section-head booking-section-head--teal">

@@ -110,6 +110,92 @@ class ReeferOrderService
     }
 
     /**
+     * Save the sheet fields once for every truck of a freshly created reefer booking.
+     * Silently does nothing until the side table exists, so booking creation never depends on it.
+     *
+     * @param  array<string,mixed>  $data  fields from the booking form (`reefer[...]`)
+     */
+    public function saveDetailsForBooking(Booking $booking, array $data, ?int $userId = null): void
+    {
+        if (! $this->isReeferBooking($booking) || ! self::detailsTableReady()) {
+            return;
+        }
+
+        $filled = array_filter($data, fn ($v) => ! (is_null($v) || (is_string($v) && trim($v) === '')));
+        if ($filled === []) {
+            return;
+        }
+
+        foreach ($booking->bookingContainers()->get() as $container) {
+            try {
+                $this->saveDetails($container, $data, $userId);
+            } catch (\Throwable $e) {
+                // The order itself must still be created; the sheet can be filled from the booking page.
+                report($e);
+            }
+        }
+    }
+
+    /**
+     * Everything the booking page shows for one reefer truck: sheet fields, driver/car/custody,
+     * the 11-stage timeline and the follow-up history (same data the agent app reads and writes).
+     *
+     * @return array{container:BookingContainer,policy:?DeliveryPolicy,info:array,timeline:array,history:\Illuminate\Support\Collection}
+     */
+    public function panelFor(BookingContainer $container): array
+    {
+        $container->loadMissing([
+            'loading',
+            'aging',
+            'delivery_policies.driver',
+            'delivery_policies.car',
+            'delivery_policies.money_transfer',
+            'delivery_policies.reeferTripLegs',
+        ]);
+
+        $policy = $this->latestPolicy($container);
+        $policyIds = $container->delivery_policies->pluck('id')->all();
+
+        $history = \App\Models\ContainerFollowUp::query()
+            ->with('creator:id,name')
+            ->where(function ($q) use ($container, $policyIds) {
+                $q->where('booking_container_id', $container->id);
+                if ($policyIds !== []) {
+                    $q->orWhereIn('delivery_policy_id', $policyIds);
+                }
+            })
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return [
+            'container' => $container,
+            'policy' => $policy,
+            'info' => $this->summary($container),
+            'timeline' => $policy ? app(ReeferTripTrackingService::class)->buildTimeline($policy) : [],
+            'history' => $history,
+        ];
+    }
+
+    /**
+     * Panels for every truck of a booking (empty for non-reefer bookings).
+     *
+     * @return \Illuminate\Support\Collection<int, array>
+     */
+    public function panelsForBooking(Booking $booking): \Illuminate\Support\Collection
+    {
+        if (! $this->isReeferBooking($booking)) {
+            return collect();
+        }
+
+        return $booking->bookingContainers()
+            ->orderBy('id')
+            ->get()
+            ->each(fn (BookingContainer $c) => $c->setRelation('booking', $booking))
+            ->map(fn (BookingContainer $c) => $this->panelFor($c));
+    }
+
+    /**
      * What the mobile apps receive for a reefer truck: sheet fields, driver/car and the current
      * timeline stage. Money (custody) is intentionally not repeated here — the apps already get it
      * through the delivery policy payload.

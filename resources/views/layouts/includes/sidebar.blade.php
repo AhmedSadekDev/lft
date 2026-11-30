@@ -583,15 +583,6 @@
                                         </li>
                                     @endif
 
-                                    @if (has_app_permission('reefer_trips.index'))
-                                        <li class="menu-item menu-item-submenu" aria-haspopup="true"
-                                            data-menu-toggle="hover">
-                                            <a href="{{ route('reefer_trips.index') }}" class="menu-link">
-                                                <span class="menu-text">{{ __('main.reefer_trips') }}</span>
-                                            </a>
-                                        </li>
-                                    @endif
-
                                 </ul>
                             </div>
                         </li>

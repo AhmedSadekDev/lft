@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\ReeferTripController;
 use App\Models\Booking;
 use App\Models\BookingContainer;
 use App\Models\Car;
@@ -13,7 +12,6 @@ use App\Services\ReeferOrderService;
 use App\Services\ReeferTripTrackingService;
 use App\Services\ShipmentWorkflow;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -124,6 +122,17 @@ class ReeferOrderMergeTest extends TestCase
             $t->unsignedBigInteger('imageable_id')->nullable();
             $t->string('imageable_type')->nullable();
             $t->string('image')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('container_follow_ups', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('booking_container_id')->nullable();
+            $t->unsignedBigInteger('delivery_policy_id')->nullable();
+            $t->string('status_text')->nullable();
+            $t->text('notes')->nullable();
+            $t->dateTime('occurred_at')->nullable();
+            $t->dateTime('recorded_at')->nullable();
+            $t->unsignedBigInteger('created_by')->nullable();
             $t->timestamps();
         });
         Schema::create('booking_container_reefer_details', function (Blueprint $t) {
@@ -239,33 +248,53 @@ class ReeferOrderMergeTest extends TestCase
         $service->saveDetails(BookingContainer::findOrFail(1), ['permit_number' => 'X']);
     }
 
-    public function test_dashboard_list_contains_only_reefer_bookings(): void
+    public function test_booking_page_panels_exist_only_for_reefer_bookings(): void
     {
-        $view = app(ReeferTripController::class)->index(Request::create('/dashboard/reefer-trips'));
-        $data = $view->getData();
+        $service = app(ReeferOrderService::class);
 
-        $ids = $data['containers']->getCollection()->pluck('id')->all();
-        $this->assertSame([1], $ids);
-        $this->assertSame('Driver One', $data['rows'][0]['info']['driver_name']);
+        $panels = $service->panelsForBooking(Booking::findOrFail(1));
+        $this->assertCount(1, $panels);
+        $this->assertSame(1, $panels[0]['container']->id);
+        $this->assertSame('Driver One', $panels[0]['info']['driver_name']);
+        $this->assertSame(1, $panels[0]['policy']->id);
+        $this->assertCount(11, $panels[0]['timeline']);
+
+        $this->assertCount(0, $service->panelsForBooking(Booking::findOrFail(2)));
     }
 
-    public function test_dashboard_search_finds_reefer_by_permit_and_driver(): void
+    public function test_new_reefer_booking_sheet_is_applied_to_every_truck(): void
     {
-        app(ReeferOrderService::class)->saveDetails(BookingContainer::findOrFail(1), ['permit_number' => 'PERMIT-42']);
-        $controller = app(ReeferTripController::class);
+        BookingContainer::create(['id' => 3, 'booking_id' => 1, 'container_no' => 'REEF002']);
+        $service = app(ReeferOrderService::class);
 
-        foreach (['PERMIT-42', 'Driver One', 'ABC-123', 'RF-001', 'REEF001'] as $term) {
-            $data = $controller->index(Request::create('/dashboard/reefer-trips', 'GET', ['q' => $term]))->getData();
-            $this->assertSame([1], $data['containers']->getCollection()->pluck('id')->all(), "search: {$term}");
-        }
+        $service->saveDetailsForBooking(Booking::findOrFail(1), ['permit_number' => 'PERMIT-42', 'destination_country' => ''], 5);
 
-        $none = $controller->index(Request::create('/dashboard/reefer-trips', 'GET', ['q' => 'nothing-here']))->getData();
-        $this->assertCount(0, $none['containers']->getCollection());
+        $rows = DB::table('booking_container_reefer_details')->orderBy('booking_container_id')->get();
+        $this->assertSame([1, 3], $rows->pluck('booking_container_id')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame(['PERMIT-42', 'PERMIT-42'], $rows->pluck('permit_number')->all());
+        $this->assertSame([null, null], $rows->pluck('destination_country')->all());
     }
 
-    public function test_reefer_detail_page_is_not_available_for_other_workflows(): void
+    public function test_sheet_is_not_saved_for_non_reefer_bookings_or_when_empty_or_table_missing(): void
     {
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
-        app(ReeferTripController::class)->show(BookingContainer::findOrFail(2));
+        $service = app(ReeferOrderService::class);
+
+        $service->saveDetailsForBooking(Booking::findOrFail(2), ['permit_number' => 'X']);
+        $service->saveDetailsForBooking(Booking::findOrFail(1), ['permit_number' => '', 'notes' => null]);
+        $this->assertSame(0, DB::table('booking_container_reefer_details')->count());
+
+        Schema::drop('booking_container_reefer_details');
+        $this->resetTableCache();
+        $service->saveDetailsForBooking(Booking::findOrFail(1), ['permit_number' => 'X']);
+        $this->assertTrue(true); // creation must never fail because the side table is missing
+    }
+
+    public function test_standalone_reefer_trips_page_is_gone_but_booking_page_routes_exist(): void
+    {
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('reefer_trips.index'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('reefer_trips.show'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('bookings.reefer.details'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('bookings.reefer.timeline'));
+        $this->assertFileDoesNotExist(resource_path('views/admin/reefer-trips/index.blade.php'));
     }
 }
