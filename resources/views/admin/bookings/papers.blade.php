@@ -33,6 +33,7 @@
                         <option value="5">صورة سيل ملاحي</option>
                         <option value="4">جواب التعتيق</option>
                         <option value="8">اذن شحن</option>
+                        <option value="10">بوليصة النقل</option>
                         <option value="9">أخرى</option>
                     </select>
                 </div>
@@ -120,6 +121,7 @@
                                         @case(5) صورة سيل ملاحي @break
                                         @case(4) جواب التعتيق @break
                                         @case(8) اذن شحن  @break
+                                        @case(10) بوليصة النقل @break
                                         @default صوره اخري
                                     @endswitch
                                 </span>

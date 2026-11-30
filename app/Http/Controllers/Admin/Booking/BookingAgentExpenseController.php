@@ -100,10 +100,9 @@ class BookingAgentExpenseController extends Controller
                     'notes' => $request->validated('notes'),
                 ],
                 $request->hasFile('image') ? function () use ($request) {
-                    $name = (string) \Illuminate\Support\Str::uuid() . '_expenses.' . $request->image->extension();
-                    $this->uploadImage($request->image, $name, 'expenses', null);
-
-                    return $name;
+                    // uploadImage() ignores the name passed in and stores under its own generated
+                    // filename, so the value it returns is the only name that exists on disk.
+                    return $this->uploadImage($request->image, '', 'expenses', null);
                 } : null,
                 true
             );

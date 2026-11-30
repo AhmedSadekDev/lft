@@ -29,6 +29,8 @@ class BookingPaperResource extends JsonResource
                 return 'صورة سيل ملاحي';
             case 4:
                 return 'جواب التعتيق';
+            case 10:
+                return 'بوليصة النقل';
             default:
                 return 'صوره اخري';
         }
