@@ -27,6 +27,103 @@
                         <p class="booking-form-section-desc">الشركة، المصنع، ورقم الحجز</p>
                     </div>
                 </div>
+                @once
+                    <style>
+                        .order-kind { margin-bottom: 1.25rem; }
+                        .order-kind-title {
+                            font-weight: 700;
+                            color: var(--text-primary);
+                            margin-bottom: 0.6rem;
+                        }
+                        .order-kind-grid {
+                            display: grid;
+                            grid-template-columns: repeat(2, minmax(0, 1fr));
+                            gap: 14px;
+                        }
+                        .order-kind-option {
+                            position: relative;
+                            display: flex;
+                            align-items: center;
+                            gap: 14px;
+                            margin: 0;
+                            padding: 16px 18px;
+                            cursor: pointer;
+                            border: 2px solid var(--border-color);
+                            border-radius: 14px;
+                            background: var(--bg-card);
+                            transition: border-color .15s ease, box-shadow .15s ease, background .15s ease, transform .15s ease;
+                        }
+                        .order-kind-option:hover {
+                            border-color: #93c5fd;
+                            transform: translateY(-1px);
+                        }
+                        .order-kind-option:focus-within {
+                            box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25);
+                        }
+                        .order-kind-option.active {
+                            border-color: #0d6efd;
+                            background: rgba(13, 110, 253, 0.07);
+                            box-shadow: 0 6px 18px rgba(13, 110, 253, 0.15);
+                        }
+                        .order-kind-input {
+                            position: absolute;
+                            opacity: 0;
+                            width: 1px;
+                            height: 1px;
+                            pointer-events: none;
+                        }
+                        .order-kind-icon {
+                            flex: 0 0 48px;
+                            width: 48px;
+                            height: 48px;
+                            border-radius: 12px;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            font-size: 1.25rem;
+                            color: #fff;
+                        }
+                        .order-kind-icon--transport { background: #0d6efd; }
+                        .order-kind-icon--reefer { background: #0dcaf0; }
+                        .order-kind-text {
+                            display: flex;
+                            flex-direction: column;
+                            flex: 1 1 auto;
+                            min-width: 0;
+                        }
+                        .order-kind-name {
+                            font-weight: 800;
+                            font-size: 1.05rem;
+                            color: var(--text-primary);
+                        }
+                        .order-kind-desc {
+                            font-size: 0.85rem;
+                            color: var(--text-secondary, #6b7280);
+                            margin-top: 2px;
+                        }
+                        .order-kind-check {
+                            flex: 0 0 26px;
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 50%;
+                            border: 2px solid var(--border-color);
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            color: transparent;
+                            font-size: 0.75rem;
+                        }
+                        .order-kind-option.active .order-kind-check {
+                            background: #0d6efd;
+                            border-color: #0d6efd;
+                            color: #fff;
+                        }
+                        @media (max-width: 768px) {
+                            .order-kind-grid { grid-template-columns: 1fr; }
+                        }
+                    </style>
+                @endonce
+
                 @php
                     $reeferActionValue = (string) \App\Services\ShipmentWorkflow::REEFER;
                     $selectedAction = isset($booking)
@@ -37,16 +134,26 @@
                 @endphp
                 <div class="row">
                     <div class="col-12">
-                        <div class="form-group">
-                            <label class="font-weight-bold d-block">نوع الطلب</label>
-                            <div class="d-flex flex-wrap" style="gap:10px;" id="order_kind_group">
-                                <label class="btn btn-outline-primary order-kind-option mb-0 {{ $orderKind === 'transport' ? 'active' : '' }}" style="min-width:160px;">
-                                    <input type="radio" class="order-kind-radio d-none" name="order_kind_ui" value="transport" {{ $orderKind === 'transport' ? 'checked' : '' }}>
-                                    <i class="fas fa-truck ml-1"></i> طلب نقل
+                        <div class="order-kind" role="radiogroup" aria-label="نوع الطلب">
+                            <div class="order-kind-title">نوع الطلب</div>
+                            <div class="order-kind-grid" id="order_kind_group">
+                                <label class="order-kind-option {{ $orderKind === 'transport' ? 'active' : '' }}">
+                                    <input type="radio" class="order-kind-radio order-kind-input" name="order_kind_ui" value="transport" {{ $orderKind === 'transport' ? 'checked' : '' }}>
+                                    <span class="order-kind-icon order-kind-icon--transport"><i class="fas fa-truck"></i></span>
+                                    <span class="order-kind-text">
+                                        <span class="order-kind-name">طلب نقل</span>
+                                        <span class="order-kind-desc">حاويات عادية: تصدير، وارد، تخليص، تستيف</span>
+                                    </span>
+                                    <span class="order-kind-check"><i class="fas fa-check"></i></span>
                                 </label>
-                                <label class="btn btn-outline-primary order-kind-option mb-0 {{ $orderKind === 'reefer' ? 'active' : '' }}" style="min-width:160px;">
-                                    <input type="radio" class="order-kind-radio d-none" name="order_kind_ui" value="reefer" {{ $orderKind === 'reefer' ? 'checked' : '' }}>
-                                    <i class="fas fa-snowflake ml-1"></i> برادات
+                                <label class="order-kind-option {{ $orderKind === 'reefer' ? 'active' : '' }}">
+                                    <input type="radio" class="order-kind-radio order-kind-input" name="order_kind_ui" value="reefer" {{ $orderKind === 'reefer' ? 'checked' : '' }}>
+                                    <span class="order-kind-icon order-kind-icon--reefer"><i class="fas fa-snowflake"></i></span>
+                                    <span class="order-kind-text">
+                                        <span class="order-kind-name">برادات</span>
+                                        <span class="order-kind-desc">شاحنات مبردة: بيانات البراد ومراحل الرحلة</span>
+                                    </span>
+                                    <span class="order-kind-check"><i class="fas fa-check"></i></span>
                                 </label>
                             </div>
                         </div>
