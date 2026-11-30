@@ -57,7 +57,9 @@
 
                                 <!-- Image as Link -->
                                 @php
-                                    $fileUrl = $paper?->image?->image ?? "";
+                                    $paperImages = $paper->images;
+                                    $fileUrl = $paperImages->first()?->image ?? "";
+                                    $extraPaperImages = $paperImages->slice(1);
                                     $fileExtension = pathinfo($fileUrl, PATHINFO_EXTENSION);
                                     $isImage = in_array(strtolower($fileExtension), ['jpg', 'jpeg', 'png', 'gif', 'webp']);
                                 @endphp
@@ -75,6 +77,26 @@
                                     @endif
                                 </a>
 
+                                @if ($extraPaperImages->isNotEmpty())
+                                    <!-- Additional images sent through the multi-image `images` key -->
+                                    <div class="d-flex flex-wrap justify-content-center mt-2" style="gap: 4px;">
+                                        @foreach ($extraPaperImages as $extraImage)
+                                            @php
+                                                $extraUrl = $extraImage->image;
+                                                $extraIsImage = in_array(strtolower(pathinfo($extraUrl, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+                                            @endphp
+                                            <a href="{{ $extraUrl }}" target="_blank" rel="noopener">
+                                                @if ($extraIsImage)
+                                                    <img src="{{ $extraUrl }}" alt="Paper Image"
+                                                         style="width: 56px; height: 56px; object-fit: cover; border-radius: 4px;">
+                                                @else
+                                                    <i class="fas fa-file-alt fa-2x text-muted"></i>
+                                                @endif
+                                            </a>
+                                        @endforeach
+                                    </div>
+                                    <small class="text-muted d-block mt-1">{{ $paperImages->count() }} صور</small>
+                                @endif
 
                                 <!-- Delete Icon -->
                                 <form action="{{ route('admin.papers.delete', $paper->id) }}" method="POST"

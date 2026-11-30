@@ -27,6 +27,8 @@ class LoadingBookingRequest extends FormRequest
             'booking_container_id'  => 'required|exists:booking_containers,id',
             'container_number' => 'required',
             'image'         => 'sometimes|nullable',
+            'images'        => 'sometimes|nullable|array|max:20',
+            'images.*'      => ['nullable', new \App\Rules\UploadedImageOrBase64()],
             'specification_latter' => 'sometimes|nullable',
             'loading_answer' => 'sometimes|nullable',
         ];

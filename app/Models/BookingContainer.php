@@ -63,6 +63,25 @@ class BookingContainer extends Model
     {
         return $this->hasMany(BookingPaper::class);
     }
+
+    /**
+     * URLs of every image attached to the latest paper of the given type
+     * (a paper may now hold several images).
+     *
+     * @return array<int, string>
+     */
+    public function paperImageUrls(int $type): array
+    {
+        $paper = $this->bookingPapers->where('type', $type)->last();
+        if (! $paper) {
+            return [];
+        }
+
+        // One query for every paper of this container (not one per type).
+        $this->bookingPapers->loadMissing('images');
+
+        return $paper->images->pluck('image')->filter()->values()->all();
+    }
     
     
     
@@ -79,6 +98,12 @@ class BookingContainer extends Model
     public function followUps()
     {
         return $this->hasMany(ContainerFollowUp::class, 'booking_container_id');
+    }
+
+    /** Hi-Freight reefer sheet fields (type-4 bookings only). */
+    public function reeferDetail()
+    {
+        return $this->hasOne(BookingContainerReeferDetail::class, 'booking_container_id');
     }
 
 

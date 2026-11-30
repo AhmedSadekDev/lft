@@ -63,39 +63,6 @@
                 </tbody>
             </table>
             {{ $containers->links() }}
-
-            @if($reeferTrips->isNotEmpty())
-                <h5 class="font-weight-bolder mt-5 mb-3">رحلات البرادات</h5>
-                <table class="table table-responsive-xl no-datatable">
-                    <thead class="thead-light">
-                        <tr>
-                            <th>#</th>
-                            <th>الديل الأجنبي</th>
-                            <th>السائق</th>
-                            <th>العربية</th>
-                            <th>الوجهة</th>
-                            <th>الحالة</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($reeferTrips as $trip)
-                            <tr>
-                                <td>{{ $trip->id }}</td>
-                                <td>{{ $trip->foreign_trailer ?: '—' }}</td>
-                                <td>{{ $trip->driver_name ?: ($trip->driver?->name ?? '—') }}</td>
-                                <td>{{ $trip->car_number ?: ($trip->car?->car_number ?? '—') }}</td>
-                                <td>{{ $trip->destination_country ?: '—' }}</td>
-                                <td>{{ $trip->current_status ?: '—' }}</td>
-                                <td>
-                                    <a class="btn btn-sm btn-light-warning" href="{{ route('reefer_trips.show', $trip) }}">التفاصيل</a>
-                                    <a class="btn btn-sm btn-light-primary" href="{{ route('follow_ups.show', ['reefer_trip_id' => $trip->id]) }}">متابعة</a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            @endif
         </div>
     </div>
 </div>

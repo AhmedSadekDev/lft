@@ -29,7 +29,9 @@ class CarExpenseRequest extends FormRequest
             'delivery_policy_id'  => 'required|exists:delivery_policies,id',
             'service_id'  => 'required|exists:services,id',
             'notes'     => 'sometimes',
-            'image'         => 'sometimes|mimes:png,jpg,jpeg|max:10000'
+            'image'         => 'sometimes|mimes:png,jpg,jpeg|max:10000',
+            'images'        => 'sometimes|nullable|array|max:20',
+            'images.*'      => ['nullable', new \App\Rules\UploadedImageOrBase64()],
 
         ];
     }

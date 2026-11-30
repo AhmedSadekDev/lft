@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\BookingContainer;
 use App\Models\ContainerFollowUp;
 use App\Models\DeliveryPolicy;
-use App\Models\ReeferTrip;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -27,19 +26,12 @@ class ContainerFollowUpService
             $followUp = ContainerFollowUp::create([
                 'booking_container_id' => $data['booking_container_id'] ?? null,
                 'delivery_policy_id' => $data['delivery_policy_id'] ?? null,
-                'reefer_trip_id' => $data['reefer_trip_id'] ?? null,
                 'status_text' => $status,
                 'occurred_at' => $occurredAt,
                 'recorded_at' => now(),
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $userId,
             ]);
-
-            if (! empty($data['reefer_trip_id'])) {
-                ReeferTrip::whereKey($data['reefer_trip_id'])->update([
-                    'current_status' => $status,
-                ]);
-            }
 
             return $followUp;
         });

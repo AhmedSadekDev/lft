@@ -27,6 +27,8 @@ class unloadingBookingSailRequest extends FormRequest
             'booking_container_id'  => 'required|exists:booking_containers,id',
             'sail_of_number'  => 'required',
             'image'         => 'sometimes|nullable',
+            'images'        => 'sometimes|nullable|array|max:20',
+            'images.*'      => ['nullable', new \App\Rules\UploadedImageOrBase64()],
             'unloading_image' => 'sometimes|nullable',
             'unloading_image_sail' => 'sometimes|nullable',
         ];

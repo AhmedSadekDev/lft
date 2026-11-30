@@ -104,6 +104,12 @@
                                     </a>
                                 @endif
 
+                                @if (\App\Services\ShipmentWorkflow::of($booking) === \App\Services\ShipmentWorkflow::REEFER && has_app_permission('reefer_trips.index'))
+                                    <a class="mx-2 font-weight-bold" href="{{ route('reefer_trips.show', $container->id) }}">
+                                        بيانات البراد
+                                    </a>
+                                @endif
+
 
                                 <!-- Button trigger modal -->
                                 @can('bookings.update')

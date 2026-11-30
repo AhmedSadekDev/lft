@@ -47,20 +47,10 @@ class BookingPaperController extends Controller
                     ]);
                 }
 
-                if ($request->hasFile('image') || $request->has('image')) {
-                    $upload = $this->imageUploadService()->resolveRequestImage(
-                        $request,
-                        'image',
-                        self::IMAGE_FOLDER,
-                        \App\Services\AgentImageUploadService::STORAGE_DISK,
-                        false
-                    );
+                if ($request->hasFile('image') || $request->has('image') || $request->has('images') || $request->hasFile('images')) {
+                    $paths = $this->resolvePaperImagePaths($request, 'image', true);
 
-                    if (! empty($upload['skipped'])) {
-                        // no image payload
-                    } elseif (empty($upload['ok']) || empty($upload['path'])) {
-                        throw new \RuntimeException($upload['error'] ?? 'فشل رفع الصورة');
-                    } else {
+                    if ($paths !== []) {
                         BookingPaper::where(['booking_id' => $request->booking_id, 'type' => 0])->delete();
 
                         $paper = BookingPaper::create([
@@ -69,7 +59,9 @@ class BookingPaperController extends Controller
                             'booking_container_id' => $request->booking_container_id,
                         ]);
 
-                        $this->attachStoredImage($upload['path'], $paper->id, BookingPaper::class);
+                        foreach ($paths as $path) {
+                            $this->attachStoredImage($path, $paper->id, BookingPaper::class);
+                        }
                     }
                 }
 
@@ -219,8 +211,16 @@ class BookingPaperController extends Controller
         }
     }
 
-    private function savePaperImage(Request $request, string $field, int $type, BookingContainer $booking_container): void
+    /**
+     * Store the single-image field and, for the primary field, the optional multi-image `images`
+     * key. Returns the stored relative paths (empty when nothing was sent).
+     *
+     * @return array<int, string>
+     */
+    private function resolvePaperImagePaths(Request $request, string $field, bool $acceptMulti): array
     {
+        $paths = [];
+
         $upload = $this->imageUploadService()->resolveRequestImage(
             $request,
             $field,
@@ -229,12 +229,35 @@ class BookingPaperController extends Controller
             false
         );
 
-        if (! empty($upload['skipped'])) {
-            return;
+        if (empty($upload['skipped'])) {
+            if (empty($upload['ok']) || empty($upload['path'])) {
+                throw new \RuntimeException($upload['error'] ?? "فشل رفع الصورة ({$field})");
+            }
+            $paths[] = $upload['path'];
         }
 
-        if (empty($upload['ok']) || empty($upload['path'])) {
-            throw new \RuntimeException($upload['error'] ?? "فشل رفع الصورة ({$field})");
+        if ($acceptMulti) {
+            $multi = $this->imageUploadService()->resolveRequestImages(
+                $request,
+                'images',
+                self::IMAGE_FOLDER
+            );
+            if (! $multi['ok']) {
+                throw new \RuntimeException($multi['error'] ?? 'فشل رفع الصور');
+            }
+            $paths = array_merge($paths, $multi['paths']);
+        }
+
+        return $paths;
+    }
+
+    private function savePaperImage(Request $request, string $field, int $type, BookingContainer $booking_container): void
+    {
+        // The new `images` key adds more files to the primary paper ("image" field) of the stage.
+        $paths = $this->resolvePaperImagePaths($request, $field, $field === 'image');
+
+        if ($paths === []) {
+            return;
         }
 
         BookingPaper::where([
@@ -250,6 +273,8 @@ class BookingPaperController extends Controller
             'type' => $type,
         ]);
 
-        $this->attachStoredImage($upload['path'], $paper->id, BookingPaper::class);
+        foreach ($paths as $path) {
+            $this->attachStoredImage($path, $paper->id, BookingPaper::class);
+        }
     }
 }

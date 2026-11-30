@@ -20,9 +20,15 @@
                         <div class="card card-custom gutter-b">
                             <div class="card-body">
                                 <div class="row">
-                                    <div class="col-md-12">
-                                        <img src="{{ $paper->image->image }}" class="img-fluid" alt="">
-                                    </div>
+                                    @forelse ($paper->images as $paperImage)
+                                        <div class="col-md-12 mb-3">
+                                            <a href="{{ $paperImage->image }}" target="_blank" rel="noopener">
+                                                <img src="{{ $paperImage->image }}" class="img-fluid" alt="">
+                                            </a>
+                                        </div>
+                                    @empty
+                                        <div class="col-md-12 text-muted">لا توجد صورة</div>
+                                    @endforelse
                                     <div class="col-md-12">
 
                                     </div>

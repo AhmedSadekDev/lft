@@ -616,17 +616,21 @@ class AgentController extends Controller
         }
 
 
-        $xpenses = AgentExpense::query()
+        $expenseRows = AgentExpense::query()
             ->with(['agent:id,name'])
             ->where('booking_container_id', $request->booking_container_id)
             ->where('type_id', $request->type_id)
-            ->get()
+            ->get();
+        AgentExpense::loadExtraImages($expenseRows);
+
+        $xpenses = $expenseRows
             ->map(function ($ex) {
                 return [
                     'id' => $ex->id,
                     'agent_id' => $ex->agent_id ?? 0,
                     'agent_name' => $ex->agent?->name ?? '',
                     'image' => $ex->image_agent_expenses ? asset('Admin/images/expenses/' . $ex->image_agent_expenses) : '',
+                    'images' => $ex->allImageUrls(),
                     'value' => $ex->value,
                 ];
             });
@@ -637,7 +641,7 @@ class AgentController extends Controller
         }
 
         $papers = BookingPaper::query()
-            ->with(['agent:id,name', 'image'])
+            ->with(['agent:id,name', 'image', 'images'])
             ->where('booking_container_id', $request->booking_container_id)
             ->whereIn('type', $types)
             ->get()
@@ -645,6 +649,7 @@ class AgentController extends Controller
                 return [
                     'id'         => $paper->id,
                     'image'      => $paper->image?->image ?? '',
+                    'images'     => $paper->images->pluck('image')->filter()->values()->all(),
                     'agent_id'   => $paper->agent_id ?? 0,
                     'agent_name' => $paper->agent?->name ?? '',
                 ];

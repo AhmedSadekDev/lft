@@ -579,7 +579,7 @@ class BookingController extends Controller
     }
     public function booking_papers(Booking $booking)
     {
-        $booking_papers = BookingPaper::where('booking_id', $booking->id)->get();
+        $booking_papers = BookingPaper::with('images')->where('booking_id', $booking->id)->get();
         $input = [
             'booking'      => $booking,
             'booking_papers'   => $booking_papers,
@@ -662,7 +662,7 @@ class BookingController extends Controller
 
     public function booking_container_papers(BookingContainer $booking)
     {
-        $booking_papers = BookingPaper::where('booking_container_id', $booking->id)->get();
+        $booking_papers = BookingPaper::with('images')->where('booking_container_id', $booking->id)->get();
         $input = [
             'booking'      => $booking,
             'booking_papers'   => $booking_papers
@@ -673,6 +673,7 @@ class BookingController extends Controller
 
     public function booking_container_policies(BookingContainer $booking)
     {
+        $booking->loadMissing('delivery_policies.images');
 
         $input = [
             'booking'      => $booking,

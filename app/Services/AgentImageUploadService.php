@@ -12,6 +12,8 @@ class AgentImageUploadService
 
     public const ADMIN_PUBLIC = 'admin_public';
 
+    public const MAX_MULTI_IMAGES = 20;
+
     /**
      * @return array{ok: bool, path: ?string, filename: ?string, error: ?string}
      */
@@ -121,6 +123,116 @@ class AgentImageUploadService
             'error' => null,
             'skipped' => true,
         ];
+    }
+
+    /**
+     * Resolve a multi-image field (e.g. images[]) from multipart files and/or base64 strings.
+     *
+     * @return array{ok: bool, paths: array<int, string>, error: ?string, skipped: bool}
+     */
+    public function resolveRequestImages(
+        Request $request,
+        string $field,
+        string $folder,
+        string $destination = self::STORAGE_DISK
+    ): array {
+        $items = [];
+
+        $files = $request->file($field);
+        if ($files instanceof UploadedFile) {
+            $files = [$files];
+        }
+        foreach (is_array($files) ? $files : [] as $file) {
+            if ($file instanceof UploadedFile) {
+                $items[] = $file;
+            }
+        }
+
+        $input = $request->input($field);
+        if (is_string($input)) {
+            $input = [$input];
+        }
+        foreach (is_array($input) ? $input : [] as $value) {
+            $binary = $this->extractBase64Image($value);
+            if ($binary !== null) {
+                $items[] = $binary;
+            }
+        }
+
+        if ($items === []) {
+            if ($this->clientAttemptedMultiImageUpload($request, $field)) {
+                return [
+                    'ok' => false,
+                    'paths' => [],
+                    'error' => $this->missingUploadMessage($field),
+                    'skipped' => false,
+                ];
+            }
+
+            return ['ok' => true, 'paths' => [], 'error' => null, 'skipped' => true];
+        }
+
+        if (count($items) > self::MAX_MULTI_IMAGES) {
+            return [
+                'ok' => false,
+                'paths' => [],
+                'error' => 'الحد الأقصى لعدد الصور في الطلب الواحد هو ' . self::MAX_MULTI_IMAGES . ' صورة.',
+                'skipped' => false,
+            ];
+        }
+
+        $paths = [];
+        foreach ($items as $index => $item) {
+            $result = $item instanceof UploadedFile
+                ? $this->storeUploadedFile($item, $folder, $destination)
+                : $this->storeBinaryImage($item, $folder, $destination);
+
+            if (empty($result['ok']) || empty($result['path'])) {
+                $this->deleteStoredPaths($paths, $folder, $destination);
+
+                return [
+                    'ok' => false,
+                    'paths' => [],
+                    'error' => ($result['error'] ?? 'فشل رفع الصورة') . ' (صورة رقم ' . ($index + 1) . ')',
+                    'skipped' => false,
+                ];
+            }
+
+            $paths[] = $result['path'];
+        }
+
+        return ['ok' => true, 'paths' => $paths, 'error' => null, 'skipped' => false];
+    }
+
+    /**
+     * Best-effort cleanup of already stored files when a later image of the same batch fails.
+     *
+     * @param array<int, string> $paths
+     */
+    public function deleteStoredPaths(array $paths, string $folder, string $destination = self::STORAGE_DISK): void
+    {
+        foreach ($paths as $path) {
+            $full = $destination === self::ADMIN_PUBLIC
+                ? public_path('Admin/images/' . ltrim($path, '/'))
+                : storage_path('app/public/' . ltrim($path, '/'));
+            if (is_file($full)) {
+                @unlink($full);
+            }
+        }
+    }
+
+    private function clientAttemptedMultiImageUpload(Request $request, string $field): bool
+    {
+        if (! $request->exists($field)) {
+            return false;
+        }
+
+        $value = $request->input($field);
+        if ($value === null || $value === '' || $value === []) {
+            return $request->hasFile($field);
+        }
+
+        return true;
     }
 
     public function requestPayloadTooLarge(Request $request): ?string

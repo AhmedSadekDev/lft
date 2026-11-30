@@ -32,7 +32,7 @@ class ExpenseController extends Controller
             $allExpenses->filter(fn ($item) => $item instanceof AgentExpense)->all()
         );
         if ($expenseModels->isNotEmpty()) {
-            $expenseModels->loadMissing(['bookingService.agent', 'bookingService.creator', 'booking']);
+            $expenseModels->loadMissing(['bookingService.agent', 'bookingService.creator', 'booking', 'images']);
         }
 
         $shownExpenseIds = $expenseModels->pluck('id');
@@ -219,7 +219,7 @@ class ExpenseController extends Controller
 
     public function booking_container_expenses($id)
     {
-        $allExpenses = AgentExpense::with(['agent', 'bookingService.agent', 'bookingService.creator'])
+        $allExpenses = AgentExpense::with(['agent', 'bookingService.agent', 'bookingService.creator', 'images'])
             ->where('booking_container_id', $id)->get();
 
         return view('admin.bookings.booking-containers.expenses', compact('allExpenses'));

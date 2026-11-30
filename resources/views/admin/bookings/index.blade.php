@@ -562,6 +562,11 @@
                                             <span class="badge badge-info badge-custom">
                                                 {{ $booking->booking_number }}
                                             </span>
+                                            @if (\App\Services\ShipmentWorkflow::of($booking) === \App\Services\ShipmentWorkflow::REEFER)
+                                                <span class="badge badge-primary badge-custom d-block mt-1" style="white-space: nowrap;">
+                                                    <i class="fas fa-snowflake"></i> براد
+                                                </span>
+                                            @endif
                                         </td>
                                         <td>
                                             <span class="badge badge-{{ $booking->company && $booking->company->taxed == 0 ? 'danger' : 'success' }} badge-custom">

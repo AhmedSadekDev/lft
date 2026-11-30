@@ -35,9 +35,16 @@
                     @foreach ($allExpenses as $allExpense)
                     <tr>
                             <th scope="row">{{$allExpense->id}}</th>
-                                <td >@if($allExpense->image !== null) <img
-                                    src="{{ asset('Admin/images/expenses/' . $allExpense->image_agent_expenses) }}" alt="صورة الايصال"
-                                    style="width: 100px;" /> @else لا توجد صورة @endif</td>
+                                @php($receiptUrls = $allExpense->allImageUrls())
+                                <td>
+                                    @forelse($receiptUrls as $receiptUrl)
+                                        <a href="{{ $receiptUrl }}" target="_blank" rel="noopener">
+                                            <img src="{{ $receiptUrl }}" alt="صورة الايصال" style="width: 100px;" />
+                                        </a>
+                                    @empty
+                                        لا توجد صورة
+                                    @endforelse
+                                </td>
                             <td>{{ $allExpense->responsible_name ?: '—' }}</td>
                             <td>{{ $allExpense->title ?? "" }}</td>
                             <td>{{ $allExpense->value ?? "" }}</td>

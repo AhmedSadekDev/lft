@@ -26,6 +26,14 @@ class BookingPaper extends Model
         return $this->morphOne(Image::class, 'imageable');
     }
 
+    /**
+     * Every file attached to this paper (a paper may hold several images).
+     */
+    public function images()
+    {
+        return $this->morphMany(Image::class, 'imageable')->orderBy('id');
+    }
+
     public function agent()
     {
         return $this->belongsTo(Agent::class);

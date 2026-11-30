@@ -147,6 +147,13 @@ class DeliveryPolicyController extends Controller
                 }
             }
 
+            // Multi-image: extra images sent under the `images` key.
+            $storedMany = $this->storeMorphImagesFromRequest($request, $delivery_policy->id, DeliveryPolicy::class, self::IMAGE_FOLDER);
+            if ($storedMany instanceof \Illuminate\Http\JsonResponse) {
+                DB::rollBack();
+                return $storedMany;
+            }
+
             // خصم المبلغ الفعلي فقط (القيمة - دخان المكتب)
             $agent->update([
                 'wallet' => $agent->wallet - $actualDeduction
@@ -181,6 +188,7 @@ class DeliveryPolicyController extends Controller
                 'driver',
                 'money_transfer',
                 'image',
+                'images',
                 'booking_containers' => function ($query) {
                     $query->with(['booking', 'branch']);
                 }
@@ -235,6 +243,7 @@ class DeliveryPolicyController extends Controller
 
             $delivery_policy = DeliveryPolicy::whereId($request->delivery_policy_id)->first();
 
+            $delivery_policy->load('car_expenses.images');
             $data["car_expenses"] = CarExpenseResource::collection($delivery_policy->car_expenses);
             $data["driver_dues"] = $delivery_policy->driver_dues;
             $data["money_transfer"] = new MoneyTransferResource($delivery_policy->money_transfer);
@@ -294,6 +303,11 @@ class DeliveryPolicyController extends Controller
                 }
             }
 
+            $storedMany = $this->storeMorphImagesFromRequest($request, $delivery_policy->id, DeliveryPolicy::class, self::IMAGE_FOLDER);
+            if ($storedMany instanceof \Illuminate\Http\JsonResponse) {
+                return $storedMany;
+            }
+
             return $this->returnResponseSuccessMessage(__('alerts.success'), 200);
         } catch (\Exception $Exception) {
             return $this->returnError(500, $Exception->getMessage());
@@ -321,6 +335,8 @@ class DeliveryPolicyController extends Controller
                 'aging_id' => 'sometimes|exists:cities_and_regions,id',
                 'date' => 'sometimes|date',
                 'image' => 'sometimes',
+                'images' => 'sometimes|nullable|array|max:20',
+                'images.*' => ['nullable', new \App\Rules\UploadedImageOrBase64(10000, true)],
             ]);
 
             $agent = auth()->guard('agent')->user();
@@ -373,7 +389,10 @@ class DeliveryPolicyController extends Controller
                 $delivery_policy->office_commission = $newCommission;
             }
             // USD record-only: update field without wallet / MoneyTransfer side effects.
-            if ($isReefer && $request->has('custody_usd')) {
+            // Only overwrite when a value is actually sent. The app re-sends the policy when the
+            // container is assigned to a car; an empty/null custody_usd must not wipe the USD custody
+            // (send 0 explicitly to zero it).
+            if ($isReefer && $request->filled('custody_usd')) {
                 $delivery_policy->custody_usd = $request->input('custody_usd');
             }
             $delivery_policy->save();
@@ -459,6 +478,13 @@ class DeliveryPolicyController extends Controller
                         $this->attachStoredImage($upload['path'], $delivery_policy->id, DeliveryPolicy::class);
                     }
                 }
+            }
+
+            // Multi-image: extra images sent under the `images` key are appended.
+            $storedMany = $this->storeMorphImagesFromRequest($request, $delivery_policy->id, DeliveryPolicy::class, self::IMAGE_FOLDER);
+            if ($storedMany instanceof \Illuminate\Http\JsonResponse) {
+                DB::rollBack();
+                return $storedMany;
             }
 
             DB::commit();

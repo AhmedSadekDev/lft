@@ -51,6 +51,56 @@ class AgentExpense extends Model
         });
     }
 
+    /**
+     * Additional receipt images (the first/primary one still lives in image_agent_expenses).
+     */
+    public function images()
+    {
+        return $this->morphMany(Image::class, 'imageable');
+    }
+
+    /**
+     * Eager load the extra images for a batch of receipts without ever failing the request.
+     *
+     * @param \Illuminate\Support\Collection|\Illuminate\Database\Eloquent\Collection $expenses
+     */
+    public static function loadExtraImages($expenses): void
+    {
+        try {
+            $expenses->loadMissing('images');
+        } catch (\Throwable $e) {
+            // optional data: receipts keep working without it
+        }
+    }
+
+    /**
+     * Primary receipt URL (legacy column) followed by every additional image URL.
+     *
+     * @return array<int, string>
+     */
+    public function allImageUrls(): array
+    {
+        $urls = [];
+        $primary = $this->getRawOriginal('image_agent_expenses');
+        if (! empty($primary)) {
+            $urls[] = asset('Admin/images/expenses/' . $primary);
+        }
+
+        try {
+            $extra = $this->relationLoaded('images') ? $this->images : $this->images()->get();
+        } catch (\Throwable $e) {
+            // Extra images must never break the receipt payload (e.g. legacy DB without the table).
+            $extra = collect();
+        }
+        foreach ($extra as $image) {
+            if (! empty($image->image)) {
+                $urls[] = $image->image;
+            }
+        }
+
+        return $urls;
+    }
+
     public function getCreatedAtAttribute($value)
     {
         return date('Y-m-d', strtotime($value));

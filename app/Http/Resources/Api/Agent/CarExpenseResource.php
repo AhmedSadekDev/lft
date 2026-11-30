@@ -20,6 +20,7 @@ class CarExpenseResource extends JsonResource
             'time' => $registeredTs ? date('H:i', $registeredTs) : '',
             'registered_at' => $registeredTs ? date('Y-m-d H:i', $registeredTs) : '',
             'value' => $this->value,
+            'images' => $this->resource->allImageUrls(),
         ];
     }
 }

@@ -14,6 +14,12 @@ class ExpenseResource extends JsonResource
             $image = asset('Admin/images/expenses/'.$this->image_agent_expenses);
         }
 
+        // Multi-image: primary receipt first, then every image sent through the `images` key.
+        $images = $this->resource instanceof \App\Models\AgentExpense ? $this->resource->allImageUrls() : [];
+        if ($image === '' && $images !== []) {
+            $image = $images[0];
+        }
+
         // Models strip time via getCreatedAtAttribute (Y-m-d only); use raw for registration datetime.
         $registeredAt = $this->resource->getRawOriginal('created_at');
         $registeredTs = $registeredAt ? strtotime((string) $registeredAt) : false;
@@ -44,6 +50,7 @@ class ExpenseResource extends JsonResource
             'registered_at' => $registeredTs ? date('Y-m-d H:i', $registeredTs) : '',
             'value' => $this->value,
             'image' => $image,
+            'images' => $images,
             'booking_number' => $this->booking?->booking_number ?? $this->bookingContainer?->booking?->booking_number ?? null,
             'is_money_transfer' => $isTransfer,
             'transferer_name' => $transfererName,

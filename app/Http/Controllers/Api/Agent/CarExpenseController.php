@@ -41,7 +41,7 @@ class CarExpenseController extends Controller
             }
 
             $data = $request->validated();
-            unset($data['image']);
+            unset($data['image'], $data['images']);
             $data['agent_id'] = $agent->id;
             $data['value'] = $request->value;
             $data['delivery_policy_id'] = $request->delivery_policy_id;
@@ -59,7 +59,17 @@ class CarExpenseController extends Controller
             }
             $data['image_agent_expenses'] = $imageName;
 
+            // Multi-image: extra receipt images sent under the new `images` key.
+            $extra = $this->imageUploadService()->resolveRequestImages($request, 'images', 'agent_expenses');
+            if (! $extra['ok']) {
+                return $this->returnError(422, $extra['error']);
+            }
+
             $AgentExpense = AgentExpense::create($data);
+
+            foreach ($extra['paths'] as $path) {
+                $this->attachStoredImage($path, $AgentExpense->id, AgentExpense::class);
+            }
 
             $this->saveLogActivity($agent->id, Agent::class, $AgentExpense->id, AgentExpense::class);
 

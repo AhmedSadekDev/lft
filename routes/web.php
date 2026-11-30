@@ -480,7 +480,9 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::post('follow-ups', [FollowUpController::class, 'store'])->name('follow_ups.store');
     Route::put('follow-ups/{followUp}', [FollowUpController::class, 'update'])->name('follow_ups.update');
 
-    Route::resource('reefer-trips', AdminReeferTripController::class)->names('reefer_trips');
+    // Reefer shipments are normal bookings (type 4); {reeferTrip} is the booking container (truck).
+    Route::resource('reefer-trips', AdminReeferTripController::class)->only(['index', 'show'])->names('reefer_trips');
+    Route::put('reefer-trips/{reeferTrip}/details', [AdminReeferTripController::class, 'updateDetails'])->name('reefer_trips.details');
     Route::put('reefer-trips/{reeferTrip}/timeline', [AdminReeferTripController::class, 'updateTimeline'])->name('reefer_trips.timeline');
     // ----------------- USD vault / follow-ups / reefer trips -----------------
 

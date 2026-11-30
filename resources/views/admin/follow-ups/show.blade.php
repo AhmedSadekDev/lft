@@ -28,8 +28,8 @@
                 @if($policy)
                     <div><strong>البوليصة:</strong> #{{ $policy->id }} — {{ $policy->driver?->name }} / {{ $policy->car?->car_number }}</div>
                 @endif
-                @if($reeferTrip)
-                    <div><strong>رحلة براد:</strong> #{{ $reeferTrip->id }} — {{ $reeferTrip->foreign_trailer }}</div>
+                @if($container && $container->booking && \App\Services\ShipmentWorkflow::of($container->booking) === \App\Services\ShipmentWorkflow::REEFER && has_app_permission('reefer_trips.index'))
+                    <div><a href="{{ route('reefer_trips.show', $container->id) }}">بيانات البراد ومساره</a></div>
                 @endif
             </div>
 
@@ -38,7 +38,6 @@
                 @csrf
                 <input type="hidden" name="booking_container_id" value="{{ $container?->id }}">
                 <input type="hidden" name="delivery_policy_id" value="{{ $policy?->id }}">
-                <input type="hidden" name="reefer_trip_id" value="{{ $reeferTrip?->id }}">
                 <div class="form-group col-md-4">
                     <label class="font-weight-bold required-field">الحالة</label>
                     <input type="text" name="status_text" class="form-control" required placeholder="مثال: في المصنع / في الجمرك / في الطريق">

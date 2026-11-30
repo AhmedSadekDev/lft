@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\BookingContainer;
 use App\Models\ContainerFollowUp;
 use App\Models\DeliveryPolicy;
-use App\Models\ReeferTrip;
 use App\Services\ContainerFollowUpService;
 use App\Services\ShipmentWorkflow;
 use Illuminate\Http\Request;
@@ -58,31 +57,8 @@ class FollowUpController extends Controller
             });
         }
 
-        $reeferTrips = collect();
-        if (in_array($filter, ['all', 'reefer', 'international'], true)) {
-            try {
-                $reeferTrips = ReeferTrip::query()
-                    ->with(['driver:id,name', 'car:id,car_number', 'shipment'])
-                    ->when($request->filled('q'), function ($query) use ($request) {
-                        $q = trim((string) $request->q);
-                        $query->where(function ($inner) use ($q) {
-                            $inner->where('foreign_trailer', 'like', "%{$q}%")
-                                ->orWhere('bol_number', 'like', "%{$q}%")
-                                ->orWhere('driver_name', 'like', "%{$q}%")
-                                ->orWhere('car_number', 'like', "%{$q}%");
-                        });
-                    })
-                    ->latest('id')
-                    ->limit(50)
-                    ->get();
-            } catch (\Throwable $e) {
-                $reeferTrips = collect();
-            }
-        }
-
         return view('admin.follow-ups.index', [
             'containers' => $containersQuery->paginate(30)->appends($request->query()),
-            'reeferTrips' => $reeferTrips,
             'filter' => $filter,
             'q' => $request->get('q'),
         ]);
@@ -92,25 +68,20 @@ class FollowUpController extends Controller
     {
         $containerId = $request->integer('booking_container_id') ?: null;
         $policyId = $request->integer('delivery_policy_id') ?: null;
-        $reeferTripId = $request->integer('reefer_trip_id') ?: null;
 
         $container = $containerId ? BookingContainer::with(['booking.company', 'delivery_policies.driver', 'delivery_policies.car'])->find($containerId) : null;
         $policy = $policyId ? DeliveryPolicy::with(['driver', 'car', 'booking_containers'])->find($policyId) : null;
-        $reeferTrip = $reeferTripId ? ReeferTrip::with(['shipment', 'driver', 'car'])->find($reeferTripId) : null;
 
         $history = ContainerFollowUp::query()
             ->with('creator:id,name')
-            ->where(function ($q) use ($containerId, $policyId, $reeferTripId) {
+            ->where(function ($q) use ($containerId, $policyId) {
                 if ($containerId) {
                     $q->orWhere('booking_container_id', $containerId);
                 }
                 if ($policyId) {
                     $q->orWhere('delivery_policy_id', $policyId);
                 }
-                if ($reeferTripId) {
-                    $q->orWhere('reefer_trip_id', $reeferTripId);
-                }
-                if (! $containerId && ! $policyId && ! $reeferTripId) {
+                if (! $containerId && ! $policyId) {
                     $q->whereRaw('1=0');
                 }
             })
@@ -118,7 +89,7 @@ class FollowUpController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        return view('admin.follow-ups.show', compact('container', 'policy', 'reeferTrip', 'history'));
+        return view('admin.follow-ups.show', compact('container', 'policy', 'history'));
     }
 
     public function store(Request $request)
@@ -126,7 +97,6 @@ class FollowUpController extends Controller
         $data = $request->validate([
             'booking_container_id' => 'nullable|integer',
             'delivery_policy_id' => 'nullable|integer',
-            'reefer_trip_id' => 'nullable|integer',
             'status_text' => 'required|string|max:255',
             'occurred_at' => 'nullable|date',
             'notes' => 'nullable|string|max:2000',

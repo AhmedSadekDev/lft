@@ -37,6 +37,8 @@ class DeliveryPolicyRequest extends FormRequest
             'aging_id'      => ['required', 'exists:cities_and_regions,id'],
             'date'          => ['nullable', 'date'],
             'image'         => ['sometimes', 'mimes:png,jpg,jpeg,pdf', 'max:10000'],
+            'images'        => 'sometimes|nullable|array|max:20',
+            'images.*'      => ['nullable', new \App\Rules\UploadedImageOrBase64(10000, true)],
             // USD record-only on reefer (optional — agent app may omit when no USD custody).
             'custody_usd'   => ['nullable', 'numeric', 'min:0'],
         ];

@@ -129,6 +129,44 @@ class ReeferTripTrackingService
     }
 
     /**
+     * Dashboard counterpart of upsertStage(): same stage rules and same table the app writes,
+     * but recorded by an office user instead of an agent.
+     */
+    public function upsertStageForOffice(
+        DeliveryPolicy $policy,
+        int $stage,
+        ?string $occurredAt,
+        ?string $notes
+    ): ReeferTripLeg {
+        if (! $this->policyIsReefer($policy)) {
+            throw ValidationException::withMessages([
+                'delivery_policy_id' => [__('main.not_allowed')],
+            ]);
+        }
+
+        if (! ReeferTripStages::isValid($stage)) {
+            throw ValidationException::withMessages([
+                'stage' => [__('validation.in', ['attribute' => 'stage'])],
+            ]);
+        }
+
+        if (ReeferTripStages::isNotesOnly($stage)) {
+            $occurredAt = null;
+        }
+
+        $containerId = $policy->booking_containers()->first()?->id;
+
+        return ReeferTripLeg::updateOrCreate(
+            ['delivery_policy_id' => $policy->id, 'stage' => $stage],
+            [
+                'booking_container_id' => $containerId,
+                'occurred_at' => $occurredAt ?: null,
+                'notes' => $notes,
+            ]
+        );
+    }
+
+    /**
      * @return list<array{stage:int,label:string,occurred_at:?string,notes:?string,documents:array}>
      */
     public function buildTimeline(DeliveryPolicy $policy): array

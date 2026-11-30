@@ -23,6 +23,7 @@
                         <th scope="col">{{ __('admin.custody_usd') }}</th>
                         <th scope="col">{{ __('admin.car_number') }}</th>
                         <th scope="col">{{ __('main.date') }}</th>
+                        <th scope="col">{{ __('admin.image') }}</th>
                         <th scope="col">{{ __('admin.actions') }}</th>
                     </tr>
                 </thead>
@@ -42,6 +43,23 @@
                             </td>
                             <td>{{ $allExpense->car->car_number ?? "" }}</td>
                             <td>{{ $allExpense->created_at ?? "" }}</td>
+                            <td>
+                                @forelse ($allExpense->images as $policyImage)
+                                    @php
+                                        $policyImageUrl = $policyImage->image;
+                                        $policyIsImage = in_array(strtolower(pathinfo($policyImageUrl, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+                                    @endphp
+                                    <a href="{{ $policyImageUrl }}" target="_blank" rel="noopener" class="d-inline-block mb-1">
+                                        @if ($policyIsImage)
+                                            <img src="{{ $policyImageUrl }}" alt="" style="width: 56px; height: 56px; object-fit: cover; border-radius: 4px;">
+                                        @else
+                                            <i class="fas fa-file-alt fa-2x text-muted"></i>
+                                        @endif
+                                    </a>
+                                @empty
+                                    —
+                                @endforelse
+                            </td>
                             <td>
                                 <a href="{{ route('bookings.delivery_policy_land_bol', $allExpense->id) }}"
                                    target="_blank"

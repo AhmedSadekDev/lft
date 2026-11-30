@@ -95,11 +95,12 @@ class ContainerStageController extends Controller
                 ->where('booking_container_id', $container->id)
                 ->where('type_id', $data['type_id'])
                 ->get();
+            AgentExpense::loadExtraImages($expenses);
 
             // Avoid pivot withTimestamps() (legacy DBs / test schemas may lack pivot timestamps).
             $policy = DeliveryPolicy::query()
                 ->whereHas('booking_containers', fn ($q) => $q->where('booking_containers.id', $container->id))
-                ->with(['driver', 'car', 'money_transfer', 'image'])
+                ->with(['driver', 'car', 'money_transfer', 'image', 'images'])
                 ->orderByDesc('id')
                 ->first();
 
@@ -122,6 +123,7 @@ class ContainerStageController extends Controller
                     'address' => $policy->address ?? '',
                     'is_settled' => $policy->is_settled,
                     'image' => $policy->image?->image ?? '',
+                    'images' => $policy->images->pluck('image')->filter()->values()->toArray(),
                 ] : null,
             ], __('alerts.success'));
         });

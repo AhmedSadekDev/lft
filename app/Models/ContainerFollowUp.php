@@ -24,11 +24,6 @@ class ContainerFollowUp extends Model
         return $this->belongsTo(DeliveryPolicy::class);
     }
 
-    public function reeferTrip(): BelongsTo
-    {
-        return $this->belongsTo(ReeferTrip::class);
-    }
-
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

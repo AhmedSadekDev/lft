@@ -28,6 +28,8 @@ class SpecificationBookingYardRequest extends FormRequest
             'booking_container_id' => 'required|exists:booking_containers,id',
             'yard_id'  => 'required|exists:yards,id',
             'image'         => 'sometimes|nullable',
+            'images'        => 'sometimes|nullable|array|max:20',
+            'images.*'      => ['nullable', new \App\Rules\UploadedImageOrBase64()],
         ];
     }
 

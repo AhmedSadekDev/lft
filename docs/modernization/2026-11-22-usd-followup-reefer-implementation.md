@@ -32,13 +32,28 @@ EGP vault / EGP agent wallet paths are unchanged.
 
 Office staff record status text + optional occurred_at (defaults to now). Apps untouched.
 
-## Phase 3 — Reefer module
+## Phase 3 — Reefer module (merged into bookings, 2026-11-30)
+
+Reefers are **no longer a separate record**. A reefer shipment is a normal booking
+(`type_of_action = 4`, "صادر برادات") and each reefer truck is one of its booking containers, so it
+shows in the bookings list, the booking page and the mobile apps like any other order.
+
+**SQL (reviewable, not migrate):** [`docs/sql/2026-11-30-reefer-details-on-booking-containers.sql`](../sql/2026-11-30-reefer-details-on-booking-containers.sql)
+
+| Data | Where it lives |
+|------|----------------|
+| Order, company, factory, stage | `bookings`, `booking_containers` |
+| Driver, car, custody EGP / USD | `delivery_policies` (+ `money_transfers`) — edited on the policy screen |
+| 11-stage timeline | `reefer_trip_legs` (same rows the agent app writes) |
+| Status log | `container_follow_ups.booking_container_id` |
+| Hi-Freight sheet fields (permit, foreign trailer, data loggers, certificate, BOL, destination, departure port...) | new `booking_container_reefer_details` (one row per booking container) |
 
 | Piece | Path |
 |-------|------|
-| Tables | `reefer_shipments`, `reefer_trips` |
-| UI | `/dashboard/reefer-trips` |
-| Dual custody | EGP + USD from selected agent wallets on create/update |
-| Timeline | Hi-Freight columns + follow-up log |
+| Dashboard | `/dashboard/reefer-trips` (list + detail over reefer booking containers) |
+| Service | `app/Services/ReeferOrderService.php` |
+| App payload | `reefer_details` key on the agent and superagent booking-container resources (`null` for non-reefer orders; no custody values) |
 
-Existing `type_of_action = 4` / agent reefer APIs remain for compatibility; new dashboard cycle is the Excel replacement path.
+Before the SQL is applied the pages and apps keep working; only the sheet fields are inactive.
+Tables `reefer_trips` / `reefer_shipments` from the 2026-11-22 SQL are no longer used by the application
+and are not dropped by any file.

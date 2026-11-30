@@ -31,6 +31,7 @@ class DeliveryPolicyResource extends JsonResource
             "address" => $this->address ?? "",
             "is_settled" => $this->is_settled,
             "image" => $this->image?->image ?? "",
+            "images" => $this->images->pluck("image")->filter()->values()->toArray(),
         ];
     }
 }

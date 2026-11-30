@@ -31,6 +31,8 @@ class ReservationExpenseRequest extends FormRequest
             'service_id'  => 'required|exists:services,id',
             'notes'     => 'sometimes',
             'image'         => 'sometimes|mimes:png,jpg,jpeg|max:10000',
+            'images'        => 'sometimes|nullable|array|max:20',
+            'images.*'      => ['nullable', new \App\Rules\UploadedImageOrBase64()],
             'booking_container_id' => 'required|exists:booking_containers,id',
             'type_id' => 'required|integer|in:0,1,2'
 

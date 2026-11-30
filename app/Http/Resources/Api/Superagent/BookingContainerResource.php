@@ -68,7 +68,14 @@ class BookingContainerResource extends JsonResource
             'loading_answer' => optional($this->bookingPapers->where('type', 6)->last())->image->image ?? '',
             'container_with_sail_image' => optional($this->bookingPapers->where('type', 2)->last())->image->image ?? '',
             'unloading_image' => optional($this->bookingPapers->where('type', 3)->last())->image->image ?? '',
-
+            'specification_images' => $this->paperImageUrls(0),
+            'container_images' => $this->paperImageUrls(1),
+            'container_with_sail_images' => $this->paperImageUrls(2),
+            'car_images' => $this->paperImageUrls(3),
+            // صادر برادات فقط: بيانات شيت البراد + المرحلة الحالية (null لباقي أنواع العمليات).
+            'reefer_details' => \App\Services\ShipmentWorkflow::of($this->booking) === \App\Services\ShipmentWorkflow::REEFER
+                ? app(\App\Services\ReeferOrderService::class)->appPayload($this->resource)
+                : null,
         ];
     }
 }

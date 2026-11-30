@@ -24,7 +24,9 @@ class DeliveryPolicyDetailsRequest extends FormRequest
     public function rules()
     {
         return [
-            'delivery_policy_id'  => 'required|exists:delivery_policies,id'
+            'delivery_policy_id'  => 'required|exists:delivery_policies,id',
+            'images'              => 'sometimes|nullable|array|max:20',
+            'images.*'            => ['nullable', new \App\Rules\UploadedImageOrBase64(10000, true)],
         ];
     }
 

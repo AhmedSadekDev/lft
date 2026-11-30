@@ -3,241 +3,212 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Agent;
-use App\Models\Car;
-use App\Models\Driver;
-use App\Models\ReeferShipment;
-use App\Models\ReeferTrip;
+use App\Models\BookingContainer;
+use App\Models\BookingContainerReeferDetail;
+use App\Models\ContainerFollowUp;
 use App\Services\ContainerFollowUpService;
+use App\Services\ReeferOrderService;
+use App\Services\ReeferTripTrackingService;
+use App\Services\ShipmentWorkflow;
+use App\Support\ReeferTripStages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Reefer view over the normal bookings tables.
+ *
+ * A reefer shipment is a booking with type_of_action = 4 and each truck is one of its booking
+ * containers. Nothing here creates a separate trip record: orders are created and edited in
+ * the bookings screens, and this controller only adds the Hi-Freight sheet fields and the
+ * 11-stage timeline (the same data the agent app reads and writes).
+ */
 class ReeferTripController extends Controller
 {
-    public function __construct(private ContainerFollowUpService $followUps)
-    {
+    public function __construct(
+        private ContainerFollowUpService $followUps,
+        private ReeferOrderService $reefer,
+        private ReeferTripTrackingService $tracking
+    ) {
         $this->middleware('permission:reefer_trips.index')->only(['index', 'show']);
         $this->middleware('permission:reefer_trips.manage')->except(['index', 'show']);
     }
 
     public function index(Request $request)
     {
-        try {
-            $query = ReeferTrip::query()
-                ->with(['shipment', 'driver:id,name', 'car:id,car_number', 'agent:id,name'])
-                ->latest('id');
+        $detailsReady = ReeferOrderService::detailsTableReady();
 
-            if ($request->filled('q')) {
-                $q = trim((string) $request->q);
-                $query->where(function ($inner) use ($q) {
-                    $inner->where('foreign_trailer', 'like', "%{$q}%")
-                        ->orWhere('bol_number', 'like', "%{$q}%")
-                        ->orWhere('driver_name', 'like', "%{$q}%")
-                        ->orWhere('car_number', 'like', "%{$q}%")
-                        ->orWhere('certificate_no', 'like', "%{$q}%")
-                        ->orWhereHas('shipment', fn ($s) => $s->where('permit_number', 'like', "%{$q}%"));
-                });
-            }
-            if ($request->filled('country')) {
-                $query->where('destination_country', 'like', '%'.$request->country.'%');
-            }
-
-            return view('admin.reefer-trips.index', [
-                'trips' => $query->paginate(30)->appends($request->query()),
-                'shipments' => ReeferShipment::query()->latest('id')->limit(50)->get(),
-                'q' => $request->get('q'),
-                'country' => $request->get('country'),
-            ]);
-        } catch (\Throwable $e) {
-            return view('admin.reefer-trips.index', [
-                'trips' => new \Illuminate\Pagination\LengthAwarePaginator([], 0, 30),
-                'shipments' => collect(),
-                'q' => $request->get('q'),
-                'country' => $request->get('country'),
-            ])->with('error', 'جداول البرادات غير جاهزة — طبّق docs/sql/2026-11-22-usd-followup-reefer-module.sql');
+        $with = [
+            'booking:id,booking_number,public_code,type_of_action,company_id,created_at',
+            'booking.company:id,name',
+            'delivery_policies.driver:id,name',
+            'delivery_policies.car:id,car_number',
+            'delivery_policies.money_transfer',
+            'delivery_policies.reeferTripLegs',
+            'loading',
+        ];
+        if ($detailsReady) {
+            $with[] = 'reeferDetail';
         }
-    }
 
-    public function create()
-    {
-        return view('admin.reefer-trips.form', [
-            'trip' => new ReeferTrip(),
-            'shipments' => ReeferShipment::query()->latest('id')->get(),
-            'drivers' => Driver::query()->orderBy('name')->get(['id', 'name']),
-            'cars' => Car::query()->orderBy('car_number')->get(['id', 'car_number']),
-            'agents' => Agent::query()->orderBy('name')->get(['id', 'name', 'wallet', 'wallet_usd']),
+        $query = BookingContainer::query()
+            ->whereHas('booking', fn ($b) => ShipmentWorkflow::constrainBookings($b, [ShipmentWorkflow::REEFER]))
+            ->with($with)
+            ->latest('id');
+
+        if ($request->filled('q')) {
+            $q = trim((string) $request->q);
+            $query->where(function ($inner) use ($q, $detailsReady) {
+                $inner->where('container_no', 'like', "%{$q}%")
+                    ->orWhereHas('booking', fn ($b) => $b->where('booking_number', 'like', "%{$q}%")
+                        ->orWhere('public_code', 'like', "%{$q}%"))
+                    ->orWhereHas('delivery_policies.driver', fn ($d) => $d->where('name', 'like', "%{$q}%"))
+                    ->orWhereHas('delivery_policies.car', fn ($c) => $c->where('car_number', 'like', "%{$q}%"));
+                if ($detailsReady) {
+                    $inner->orWhereHas('reeferDetail', fn ($d) => $d->where('permit_number', 'like', "%{$q}%")
+                        ->orWhere('foreign_trailer', 'like', "%{$q}%")
+                        ->orWhere('bol_number', 'like', "%{$q}%")
+                        ->orWhere('certificate_no', 'like', "%{$q}%"));
+                }
+            });
+        }
+
+        if ($detailsReady && $request->filled('country')) {
+            $country = trim((string) $request->country);
+            $query->whereHas('reeferDetail', fn ($d) => $d->where('destination_country', 'like', "%{$country}%"));
+        }
+
+        $containers = $query->paginate(30)->appends($request->query());
+        $rows = $containers->getCollection()->map(fn (BookingContainer $c) => [
+            'container' => $c,
+            'info' => $this->reefer->summary($c),
+        ]);
+
+        return view('admin.reefer-trips.index', [
+            'detailsReady' => $detailsReady,
+            'containers' => $containers,
+            'rows' => $rows,
+            'q' => $request->get('q'),
+            'country' => $request->get('country'),
         ]);
     }
 
-    public function store(Request $request)
+    public function show(BookingContainer $reeferTrip)
     {
-        $data = $this->validated($request);
+        $this->assertReefer($reeferTrip);
 
-        try {
-            DB::transaction(function () use ($data, $request) {
-                if ($request->filled('new_permit_number')) {
-                    $shipment = ReeferShipment::create([
-                        'permit_number' => $request->input('new_permit_number'),
-                        'destination_country' => $data['destination_country'] ?? null,
-                        'factory_name' => $data['factory_name'] ?? null,
-                        'planned_count' => (int) $request->input('planned_count', 1),
-                        'created_by' => auth()->id(),
-                    ]);
-                    $data['reefer_shipment_id'] = $shipment->id;
-                }
-
-                $data['created_by'] = auth()->id();
-                $data['current_status'] = $data['current_status'] ?? 'تم التسجيل';
-                $trip = ReeferTrip::create($data);
-
-                $this->applyDualCustody($trip, null, (float) $trip->custody_egp, (float) $trip->custody_usd);
-
-                $this->followUps->record([
-                    'reefer_trip_id' => $trip->id,
-                    'status_text' => $trip->current_status,
-                    'occurred_at' => $trip->trip_date?->format('Y-m-d H:i:s') ?? now()->toDateTimeString(),
-                    'notes' => 'إنشاء رحلة براد',
-                ], auth()->id());
-            });
-        } catch (ValidationException $e) {
-            return back()->withInput()->withErrors($e->errors());
-        } catch (\Throwable $e) {
-            return back()->withInput()->with('error', $e->getMessage());
+        $load = [
+            'booking.company',
+            'booking.factory',
+            'loading',
+            'departure',
+            'aging',
+            'delivery_policies.driver',
+            'delivery_policies.car',
+            'delivery_policies.money_transfer',
+            'delivery_policies.reeferTripLegs',
+        ];
+        if (ReeferOrderService::detailsTableReady()) {
+            $load[] = 'reeferDetail';
         }
+        $reeferTrip->load($load);
 
-        return redirect()->route('reefer_trips.index')->with('success', __('alerts.added_successfully'));
-    }
+        $policy = $this->reefer->latestPolicy($reeferTrip);
+        $policyIds = $reeferTrip->delivery_policies->pluck('id')->all();
 
-    public function show(ReeferTrip $reeferTrip)
-    {
-        $reeferTrip->load(['shipment', 'driver', 'car', 'agent', 'followUps.creator']);
+        $history = ContainerFollowUp::query()
+            ->with('creator:id,name')
+            ->where(function ($q) use ($reeferTrip, $policyIds) {
+                $q->where('booking_container_id', $reeferTrip->id);
+                if ($policyIds !== []) {
+                    $q->orWhereIn('delivery_policy_id', $policyIds);
+                }
+            })
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->get();
 
         return view('admin.reefer-trips.show', [
-            'trip' => $reeferTrip,
-            'timelineFields' => ReeferTrip::timelineFields(),
+            'detailsReady' => ReeferOrderService::detailsTableReady(),
+            'container' => $reeferTrip,
+            'booking' => $reeferTrip->booking,
+            'policy' => $policy,
+            'info' => $this->reefer->summary($reeferTrip),
+            'detailFields' => BookingContainerReeferDetail::fields(),
+            'timeline' => $policy ? $this->tracking->buildTimeline($policy) : [],
+            'history' => $history,
         ]);
     }
 
-    public function edit(ReeferTrip $reeferTrip)
+    public function updateDetails(Request $request, BookingContainer $reeferTrip)
     {
-        return view('admin.reefer-trips.form', [
-            'trip' => $reeferTrip,
-            'shipments' => ReeferShipment::query()->latest('id')->get(),
-            'drivers' => Driver::query()->orderBy('name')->get(['id', 'name']),
-            'cars' => Car::query()->orderBy('car_number')->get(['id', 'car_number']),
-            'agents' => Agent::query()->orderBy('name')->get(['id', 'name', 'wallet', 'wallet_usd']),
-        ]);
-    }
+        $this->assertReefer($reeferTrip);
 
-    public function update(Request $request, ReeferTrip $reeferTrip)
-    {
-        $data = $this->validated($request);
-        $oldEgp = (float) $reeferTrip->custody_egp;
-        $oldUsd = (float) $reeferTrip->custody_usd;
-
-        try {
-            DB::transaction(function () use ($reeferTrip, $data, $oldEgp, $oldUsd) {
-                $reeferTrip->update($data);
-                $this->applyDualCustody($reeferTrip->fresh(), $reeferTrip->agent_id, (float) $reeferTrip->custody_egp - $oldEgp, (float) $reeferTrip->custody_usd - $oldUsd);
-            });
-        } catch (ValidationException $e) {
-            return back()->withInput()->withErrors($e->errors());
-        } catch (\Throwable $e) {
-            return back()->withInput()->with('error', $e->getMessage());
-        }
-
-        return redirect()->route('reefer_trips.show', $reeferTrip)->with('success', __('alerts.updated_successfully'));
-    }
-
-    public function updateTimeline(Request $request, ReeferTrip $reeferTrip)
-    {
-        $fields = array_keys(ReeferTrip::timelineFields());
-        $rules = ['current_status' => 'nullable|string|max:255', 'notes' => 'nullable|string|max:2000', 'departure_port' => 'nullable|string|max:191'];
-        foreach ($fields as $field) {
-            $rules[$field] = 'nullable|date';
+        $rules = ['notes' => 'nullable|string|max:5000'];
+        foreach (array_keys(BookingContainerReeferDetail::fields()) as $field) {
+            $rules[$field] = 'nullable|string|max:191';
         }
         $data = $request->validate($rules);
 
-        $reeferTrip->fill($data);
-        if (! empty($data['current_status'])) {
-            $reeferTrip->current_status = $data['current_status'];
-        }
-        $reeferTrip->save();
+        $this->reefer->saveDetails($reeferTrip, $data, auth()->id());
 
-        if ($request->filled('current_status') || $request->boolean('log_follow_up')) {
-            $this->followUps->record([
-                'reefer_trip_id' => $reeferTrip->id,
-                'status_text' => $request->input('current_status', $reeferTrip->current_status ?: 'تحديث مسار'),
-                'occurred_at' => $request->input('occurred_at'),
-                'notes' => $request->input('notes'),
-            ], auth()->id());
+        return back()->with('success', __('alerts.updated_successfully'));
+    }
+
+    public function updateTimeline(Request $request, BookingContainer $reeferTrip)
+    {
+        $this->assertReefer($reeferTrip);
+
+        $policy = $this->reefer->latestPolicy($reeferTrip);
+        if (! $policy) {
+            return back()->with('error', 'لا توجد بوليصة تسليم لهذا البراد بعد — المسار يبدأ بعد إنشاء البوليصة.');
+        }
+
+        $rules = [
+            'status_text' => 'nullable|string|max:255',
+            'status_notes' => 'nullable|string|max:2000',
+        ];
+        foreach (ReeferTripStages::all() as $stage) {
+            $rules["stages.$stage.occurred_at"] = 'nullable|date';
+            $rules["stages.$stage.notes"] = 'nullable|string|max:2000';
+        }
+        $data = $request->validate($rules);
+
+        try {
+            DB::transaction(function () use ($data, $policy, $reeferTrip) {
+                foreach (ReeferTripStages::all() as $stage) {
+                    $occurred = $data['stages'][$stage]['occurred_at'] ?? null;
+                    $notes = $data['stages'][$stage]['notes'] ?? null;
+
+                    // Empty stages are left untouched (never cleared from here).
+                    if (ReeferTripStages::isNotesOnly($stage) ? blank($notes) : blank($occurred)) {
+                        continue;
+                    }
+
+                    $this->tracking->upsertStageForOffice($policy, $stage, $occurred, $notes);
+                }
+
+                $statusText = trim((string) ($data['status_text'] ?? ''));
+                if ($statusText !== '') {
+                    $this->followUps->record([
+                        'booking_container_id' => $reeferTrip->id,
+                        'delivery_policy_id' => $policy->id,
+                        'status_text' => $statusText,
+                        'notes' => $data['status_notes'] ?? null,
+                    ], auth()->id());
+                }
+            });
+        } catch (ValidationException $e) {
+            return back()->withInput()->withErrors($e->errors());
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         return back()->with('success', __('alerts.updated_successfully'));
     }
 
-    public function destroy(ReeferTrip $reeferTrip)
+    private function assertReefer(BookingContainer $container): void
     {
-        $reeferTrip->delete();
-
-        return redirect()->route('reefer_trips.index')->with('success', __('alerts.deleted_successfully'));
-    }
-
-    private function validated(Request $request): array
-    {
-        return $request->validate([
-            'reefer_shipment_id' => 'nullable|integer|exists:reefer_shipments,id',
-            'trip_date' => 'nullable|date',
-            'loading_site' => 'nullable|string|max:191',
-            'destination_country' => 'nullable|string|max:191',
-            'factory_name' => 'nullable|string|max:191',
-            'driver_name' => 'nullable|string|max:191',
-            'driver_passport' => 'nullable|string|max:191',
-            'driver_phone' => 'nullable|string|max:64',
-            'driver_id' => 'nullable|exists:drivers,id',
-            'car_number' => 'nullable|string|max:191',
-            'trailer_number' => 'nullable|string|max:191',
-            'car_id' => 'nullable|exists:cars,id',
-            'foreign_trailer' => 'nullable|string|max:191',
-            'data_logger_1' => 'nullable|string|max:191',
-            'data_logger_2' => 'nullable|string|max:191',
-            'certificate_no' => 'nullable|string|max:191',
-            'bol_number' => 'nullable|string|max:191',
-            'custody_egp' => 'nullable|numeric|min:0',
-            'custody_usd' => 'nullable|numeric|min:0',
-            'agent_id' => 'nullable|exists:agents,id',
-            'notes' => 'nullable|string|max:5000',
-            'current_status' => 'nullable|string|max:255',
-        ]);
-    }
-
-    private function applyDualCustody(ReeferTrip $trip, ?int $fallbackAgentId, float $egpDiff, float $usdDiff): void
-    {
-        $agentId = $trip->agent_id ?: $fallbackAgentId;
-        if (! $agentId) {
-            return;
-        }
-
-        $agent = Agent::query()->lockForUpdate()->find($agentId);
-        if (! $agent) {
-            return;
-        }
-
-        if ($egpDiff != 0.0) {
-            if ($egpDiff > 0 && (float) $agent->wallet < $egpDiff) {
-                throw ValidationException::withMessages(['custody_egp' => __('main.you dont have enougth money')]);
-            }
-            $agent->wallet = round((float) $agent->wallet - $egpDiff, 2);
-        }
-
-        if ($usdDiff != 0.0) {
-            if ($usdDiff > 0 && (float) ($agent->wallet_usd ?? 0) < $usdDiff) {
-                throw ValidationException::withMessages(['custody_usd' => 'رصيد دولار المندوب غير كافٍ']);
-            }
-            $agent->wallet_usd = round((float) ($agent->wallet_usd ?? 0) - $usdDiff, 2);
-        }
-
-        $agent->save();
+        abort_unless($this->reefer->isReeferContainer($container), 404);
     }
 }

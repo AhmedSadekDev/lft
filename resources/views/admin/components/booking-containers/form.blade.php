@@ -253,6 +253,11 @@
         }
 
         function updatePrice() {
+            // Company tariffs are EGP trip prices: never inject them into a USD amount.
+            if ($('#currency').val() === 'USD') {
+                return;
+            }
+
             var containerId = bookingContainerNormalizeId($('#container_id').val());
             if (!containerId) {
                 return;

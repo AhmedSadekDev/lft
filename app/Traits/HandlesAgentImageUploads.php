@@ -80,6 +80,38 @@ trait HandlesAgentImageUploads
         return $this->attachStoredImage($result['path'], $imageableId, $imageableType);
     }
 
+    /**
+     * Store every image sent under the multi-image key (default `images`) and attach each
+     * one to the polymorphic images table.
+     *
+     * @return array<int, Image>|\Illuminate\Http\JsonResponse empty array when the key was not sent
+     */
+    protected function storeMorphImagesFromRequest(
+        Request $request,
+        int $imageableId,
+        string $imageableType,
+        string $folder,
+        string $field = 'images'
+    ) {
+        $result = $this->imageUploadService()->resolveRequestImages(
+            $request,
+            $field,
+            $folder,
+            AgentImageUploadService::STORAGE_DISK
+        );
+
+        if (! $result['ok']) {
+            return $this->returnError(422, $result['error']);
+        }
+
+        $images = [];
+        foreach ($result['paths'] as $path) {
+            $images[] = $this->attachStoredImage($path, $imageableId, $imageableType);
+        }
+
+        return $images;
+    }
+
     protected function storeAdminExpenseImage(Request $request, string $field = 'image', bool $required = false)
     {
         $result = $this->resolveAgentImageUpload(

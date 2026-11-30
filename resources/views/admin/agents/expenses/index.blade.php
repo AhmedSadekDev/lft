@@ -342,6 +342,8 @@
                                     ? $allExpense->getRawOriginal('created_at')
                                     : ($allExpense->created_at ?? null);
                                 $imageName = $isExpense ? $allExpense->image_agent_expenses : null;
+                                // primary receipt + every extra image sent through the multi-image `images` key
+                                $receiptUrls = $isExpense ? $allExpense->allImageUrls() : [];
                             @endphp
                             <tr class="{{ $isPending ? 'lft-exp-row--pending' : '' }}"
                                 data-expense-id="{{ $isExpense ? $allExpense->id : '' }}"
@@ -357,12 +359,19 @@
                                 </td>
                                 <td class="text-muted font-weight-bold">{{ $allExpense->id }}</td>
                                 <td>
-                                    @if($imageName)
-                                        <a href="{{ asset('Admin/images/expenses/' . $imageName) }}" target="_blank" rel="noopener">
-                                            <img class="lft-exp-thumb"
-                                                 src="{{ asset('Admin/images/expenses/' . $imageName) }}"
-                                                 alt="صورة الإيصال">
-                                        </a>
+                                    @if(count($receiptUrls) > 0)
+                                        <div class="d-flex flex-wrap" style="gap: 4px; max-width: 150px;">
+                                            @foreach($receiptUrls as $receiptUrl)
+                                                <a href="{{ $receiptUrl }}" target="_blank" rel="noopener">
+                                                    <img class="lft-exp-thumb"
+                                                         src="{{ $receiptUrl }}"
+                                                         alt="صورة الإيصال">
+                                                </a>
+                                            @endforeach
+                                        </div>
+                                        @if(count($receiptUrls) > 1)
+                                            <span class="text-muted" style="font-size: 11px;">{{ count($receiptUrls) }} صور</span>
+                                        @endif
                                     @else
                                         <span class="lft-exp-thumb-empty">لا توجد<br>صورة</span>
                                     @endif
