@@ -233,6 +233,14 @@ class BookingContainerAssignmentController extends Controller
 
             $agent_booking_containers = \App\Models\BookingContainer::whereIn('id', $ids)
                 ->whereDoesntHave('delivery_policies')
+                ->with([
+                    'booking.company',
+                    'booking.employee',
+                    'booking.factory',
+                    'booking.yard',
+                    'branch.factory',
+                    'container',
+                ])
                 ->orderBy('id', 'desc')
                 ->paginate($perPage, ['*'], 'page', $page);
 

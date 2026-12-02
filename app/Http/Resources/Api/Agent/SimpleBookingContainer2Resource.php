@@ -17,6 +17,9 @@ class SimpleBookingContainer2Resource extends JsonResource
             'container_type'    => $this->container?->type ?? null,
             'branch'            => $this->branch?->name ?? null,
             'branch_address'            => $this->branch?->address ?? null,
+            // Destination address (factory branch, then the company address) and the contact mobile.
+            'address'           => $this->branch?->address ?: ($this->booking?->company?->address ?? ''),
+            'phone'             => $this->booking?->employee?->phone ?: ($this->booking?->company?->phone ?? ''),
             'sail_of_number'    => $this->sail_of_number,
             'container_number'  => $this->container_no,
             'arrival_date'      => $this->arrival_date,
