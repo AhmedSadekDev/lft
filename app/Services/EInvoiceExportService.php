@@ -7,7 +7,6 @@ use App\Models\CompanyFatoorah;
 use App\Models\Invoice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use Mpdf\Mpdf;
 use ZipArchive;
 
 class EInvoiceExportService
@@ -24,9 +23,13 @@ class EInvoiceExportService
     public function resolveLocalInvoices(array $invoiceIds = [], array $invoiceNumbers = [], array $filters = [], bool $allFiltered = false): Collection
     {
         $query = Invoice::query()->with([
-            'booking.company',
+            'booking.company.privateCompany',
+            'booking.factory',
+            'booking.employee',
+            'booking.shippingAgent',
             'booking.bookingContainers.container',
-            'booking.bookingServices.service',
+            'booking.bookingContainers.branch.factory',
+            'booking.bookingServices.service.serviceCategory',
             'invoicePayments',
         ]);
 
@@ -138,12 +141,22 @@ class EInvoiceExportService
 
             $docType = $this->documentTypeLabel($booking?->type_of_action);
 
+            $sectionTotals = ['tax' => 0.0, 'receipt' => 0.0, 'additional' => 0.0];
+            try {
+                $sectionTotals = app(InvoicePrintBuilder::class)->getInvoiceSectionTotals($invoice);
+            } catch (\Throwable $e) {
+                // Keep zeros if print builder cannot resolve this invoice.
+            }
+
             return [
                 'invoice' => $invoice,
                 'invoice_id' => $invoice->id,
                 'internal_id' => $invoice->invoice_number,
                 'booking_id' => $invoice->booking_id,
                 'booking_number' => $booking?->booking_number,
+                'factory_name' => $booking?->factory?->name ?: '',
+                'attention' => $booking?->employee?->name ?: '',
+                'certificate_number' => $booking?->certificate_number ?: '',
                 'company_name' => $company?->name,
                 'company_tax' => $company?->tax_no,
                 'buyer_name' => $company?->name,
@@ -171,6 +184,9 @@ class EInvoiceExportService
                 'transportation_total' => (float) ($invoice->transportation_total_before_vat ?? 0),
                 'taxed_services_total' => (float) ($invoice->taxed_services_total_before_vat ?? 0),
                 'untaxed_services_total' => (float) ($invoice->untaxed_services_total_before_vat ?? 0),
+                'section_total_i' => (float) ($sectionTotals['tax'] ?? 0),
+                'section_total_r' => (float) ($sectionTotals['receipt'] ?? 0),
+                'section_total_s' => (float) ($sectionTotals['additional'] ?? 0),
                 'lines' => $this->buildInvoiceLines($invoice),
             ];
         })->filter()->values();
@@ -213,6 +229,31 @@ class EInvoiceExportService
                     $row[] = $mapped['total_amount'] ?? 0;
                 }
                 $rows[] = $row;
+            }
+        }
+
+        // Detailed excel: footer totals by invoice paper (I then R then S when present).
+        if ($groupItems && $mappedRows->isNotEmpty()) {
+            $colCount = count($headers);
+            $labelIndex = max(0, $colCount - 2);
+            $amountIndex = max(0, $colCount - 1);
+
+            $totals = [
+                ['label' => 'إجمالي I', 'amount' => round((float) $mappedRows->sum('section_total_i'), 2), 'always' => true],
+                ['label' => 'إجمالي R', 'amount' => round((float) $mappedRows->sum('section_total_r'), 2), 'always' => true],
+                // B = additional services paper (invoice suffix S). Shown only when it has a value.
+                ['label' => 'إجمالي B', 'amount' => round((float) $mappedRows->sum('section_total_s'), 2), 'always' => false],
+            ];
+
+            $rows[] = array_fill(0, $colCount, '');
+            foreach ($totals as $total) {
+                if (! $total['always'] && abs($total['amount']) < 0.005) {
+                    continue;
+                }
+                $summary = array_fill(0, $colCount, '');
+                $summary[$labelIndex] = $total['label'];
+                $summary[$amountIndex] = $total['amount'];
+                $rows[] = $summary;
             }
         }
 
@@ -363,10 +404,11 @@ class EInvoiceExportService
     public const PDF_MAX_INVOICES = 40;
 
     /**
-     * Build one multi-page PDF (safer than hundreds of separate mPDF runs).
+     * Export invoices as the same detailed PDF used on the booking invoice page
+     * (papers I/R/S + attached receipt images). One invoice → PDF; several → ZIP.
      *
      * @param  array<string, mixed>  $filenameOptions
-     * @return array{path: string, download_name: string, errors: array<int, string>}
+     * @return array{path: string, download_name: string, content_type: string, errors: array<int, string>}
      */
     public function exportLocalPdfZip(Collection $invoices, array $filenameOptions): array
     {
@@ -376,6 +418,7 @@ class EInvoiceExportService
             return [
                 'path' => '',
                 'download_name' => '',
+                'content_type' => 'application/pdf',
                 'errors' => [
                     'تصدير PDF يدعم حتى '.self::PDF_MAX_INVOICES.' فاتورة فقط. الحالي: '.$invoices->count()
                     .' — قلّل التحديد أو استخدم Excel / قاعدة البيانات للكميات الكبيرة.',
@@ -383,52 +426,137 @@ class EInvoiceExportService
             ];
         }
 
-        $mapped = $this->mapLocalInvoices($invoices);
-        if ($mapped->isEmpty()) {
-            return ['path' => '', 'download_name' => '', 'errors' => ['لا توجد فواتير لتصدير PDF']];
+        if ($invoices->isEmpty()) {
+            return [
+                'path' => '',
+                'download_name' => '',
+                'content_type' => 'application/pdf',
+                'errors' => ['لا توجد فواتير لتصدير PDF'],
+            ];
         }
 
         $this->ensureTempDir();
-        $tmp = storage_path('app/temp/local-invoices-'.Str::random(8).'.pdf');
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(600);
 
-        try {
-            $html = view('admin.e-invoices.pdf-batch', [
-                'rows' => $mapped,
-            ])->render();
+        $printBuilder = app(InvoicePrintBuilder::class);
+        $pdfBuilder = app(InvoicePdfBuilder::class);
+        $mappedLookup = $this->mapLocalInvoices($invoices)->keyBy('invoice_id');
 
-            $mpdf = new Mpdf([
-                'mode' => 'utf-8',
-                'format' => 'A4',
-                'default_font' => 'dejavusans',
-                'directionality' => 'rtl',
-                'margin_left' => 10,
-                'margin_right' => 10,
-                'margin_top' => 10,
-                'margin_bottom' => 10,
-                'tempDir' => storage_path('app/temp'),
-            ]);
-            $mpdf->WriteHTML($html);
-            $mpdf->Output($tmp, \Mpdf\Output\Destination::FILE);
-        } catch (\Throwable $e) {
-            @unlink($tmp);
+        $files = [];
+        $errors = [];
+        $usedNames = [];
+
+        foreach ($invoices as $invoice) {
+            /** @var Invoice $invoice */
+            if (! $invoice->booking) {
+                $errors[] = 'فاتورة #'.($invoice->invoice_number ?: $invoice->id).' بدون حجز';
+                continue;
+            }
+
+            try {
+                $invoice->booking->loadExpensesForDisplay();
+                $printData = $printBuilder->build($invoice);
+                $built = $pdfBuilder->build($invoice, $printData);
+
+                $mapped = $mappedLookup->get($invoice->id, [
+                    'invoice_id' => $invoice->id,
+                    'internal_id' => $invoice->invoice_number,
+                    'booking_id' => $invoice->booking_id,
+                    'booking_number' => $invoice->booking?->booking_number,
+                    'document_type' => $this->documentTypeLabel($invoice->booking?->type_of_action),
+                    'date_issued' => optional($invoice->created_at)->toDateTimeString(),
+                    'seller_name' => $this->resolveSellerIdentity()['name'],
+                    'seller_tax' => $this->resolveSellerIdentity()['tax'],
+                    'buyer_name' => $invoice->booking?->company?->name,
+                    'buyer_tax' => $invoice->booking?->company?->tax_no,
+                ]);
+
+                $downloadName = $this->buildLocalPdfFilename($mapped, $filenameOptions);
+                if ($downloadName === '' || $downloadName === '.pdf') {
+                    $downloadName = $built['filename'] ?? ('invoice-'.$invoice->id.'.pdf');
+                }
+                if (! str_ends_with(strtolower($downloadName), '.pdf')) {
+                    $downloadName .= '.pdf';
+                }
+                $downloadName = $this->uniqueExportFilename($downloadName, $usedNames);
+
+                $path = storage_path('app/temp/invoice-pdf-'.$invoice->id.'-'.Str::random(6).'.pdf');
+                if (file_put_contents($path, $built['content']) === false) {
+                    throw new \RuntimeException('تعذر حفظ ملف PDF مؤقتًا');
+                }
+
+                $files[] = ['path' => $path, 'name' => $downloadName];
+            } catch (\Throwable $e) {
+                report($e);
+                $errors[] = 'فاتورة #'.($invoice->invoice_number ?: $invoice->id).': '.$e->getMessage();
+            }
+        }
+
+        if ($files === []) {
+            return [
+                'path' => '',
+                'download_name' => '',
+                'content_type' => 'application/pdf',
+                'errors' => $errors ?: ['فشل إنشاء PDF'],
+            ];
+        }
+
+        if (count($files) === 1) {
+            return [
+                'path' => $files[0]['path'],
+                'download_name' => $files[0]['name'],
+                'content_type' => 'application/pdf',
+                'errors' => $errors,
+            ];
+        }
+
+        $zipPath = storage_path('app/temp/local-invoices-pdf-'.Str::random(8).'.zip');
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            foreach ($files as $file) {
+                @unlink($file['path']);
+            }
 
             return [
                 'path' => '',
                 'download_name' => '',
-                'errors' => ['فشل إنشاء PDF: '.$e->getMessage()],
+                'content_type' => 'application/zip',
+                'errors' => array_merge($errors, ['تعذر إنشاء ملف ZIP للفواتير']),
             ];
         }
 
-        $downloadName = $this->buildLocalPdfFilename($mapped->first(), $filenameOptions);
-        if ($mapped->count() > 1) {
-            $downloadName = 'invoices-'.$mapped->count().'-'.now()->format('Ymd-His').'.pdf';
+        foreach ($files as $file) {
+            $zip->addFile($file['path'], $file['name']);
+        }
+        $zip->close();
+
+        foreach ($files as $file) {
+            @unlink($file['path']);
         }
 
         return [
-            'path' => $tmp,
-            'download_name' => $downloadName,
-            'errors' => [],
+            'path' => $zipPath,
+            'download_name' => 'invoices-detailed-'.count($files).'-'.now()->format('Ymd-His').'.zip',
+            'content_type' => 'application/zip',
+            'errors' => $errors,
         ];
+    }
+
+    /**
+     * @param  array<string, true>  $usedNames
+     */
+    protected function uniqueExportFilename(string $name, array &$usedNames): string
+    {
+        $base = $name;
+        $i = 2;
+        while (isset($usedNames[$name])) {
+            $name = preg_replace('/\.pdf$/i', '', $base).'-'.$i.'.pdf';
+            $i++;
+        }
+        $usedNames[$name] = true;
+
+        return $name;
     }
 
     /**
@@ -547,6 +675,9 @@ class EInvoiceExportService
         $selected = [
             ['key' => 'internal_id', 'label' => 'رقم الفاتورة'],
             ['key' => 'booking_number', 'label' => 'رقم الحجز'],
+            ['key' => 'factory_name', 'label' => 'اسم المصنع'],
+            ['key' => 'attention', 'label' => 'عناية'],
+            ['key' => 'certificate_number', 'label' => 'رقم الشهادة'],
         ];
 
         $optional = [

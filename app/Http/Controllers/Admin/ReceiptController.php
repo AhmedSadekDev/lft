@@ -14,6 +14,7 @@ use App\Models\Supplier;
 use App\Models\Agent;
 use App\Models\AgentExpense;
 use App\Services\BookingSupplierReceiptSync;
+use App\Support\InvoiceCurrency;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -70,7 +71,12 @@ class ReceiptController extends Controller
         try {
             DB::transaction(function () use ($request) {
                 $validated = $request->validated();
-                $data = $this->normalizedReceiptData($validated);
+                $money = InvoiceCurrency::normalizeLine([
+                    'currency' => $validated['currency'] ?? InvoiceCurrency::EGP,
+                    'price' => $validated['cost'] ?? 0,
+                    'exchange_rate' => $validated['exchange_rate'] ?? null,
+                ]);
+                $data = $this->normalizedReceiptData($validated, $money);
                 $sync = app(BookingSupplierReceiptSync::class);
 
                 // Linked to a booking: create BookingService first (same as order receipt form)
@@ -79,10 +85,9 @@ class ReceiptController extends Controller
                     $paymentType = $this->mapPaymentType($data['payment_source'] ?? null);
                     $agentId     = isset($validated['agent_id']) ? (int) $validated['agent_id'] : null;
 
-                    $bookingService = BookingService::create([
+                    $bookingService = BookingService::create(array_merge([
                         'booking_id'             => $data['booking_id'],
                         'service_id'             => (int) $validated['service_id'],
-                        'price'                  => $data['cost'],
                         'note'                   => $data['notes'] ?? null,
                         'payment_type'           => $paymentType,
                         'supplier_id'            => $data['supplier_id'] ?? null,
@@ -90,7 +95,7 @@ class ReceiptController extends Controller
                         'image'                  => $request->file('image'),
                         'created_by'             => auth()->id(),
                         'agent_id'               => $agentId,
-                    ]);
+                    ], $money));
 
                     if ($paymentType === 'supplier') {
                         $sync->syncFromBookingService($bookingService->fresh());
@@ -103,7 +108,7 @@ class ReceiptController extends Controller
                         if ($paymentType === 'agent' && $agentId) {
                             $agent = Agent::lockForUpdate()->find($agentId);
                             if ($agent) {
-                                $agent->wallet = (float) ($agent->wallet ?? 0) - (float) $data['cost'];
+                                $agent->wallet = (float) ($agent->wallet ?? 0) - (float) $money['price'];
                                 $agent->save();
 
                                 $serviceName     = $bookingService->fresh()->service?->name ?? 'خدمة';
@@ -115,7 +120,10 @@ class ReceiptController extends Controller
                                     'booking_id'         => $data['booking_id'],
                                     'service_id'         => (int) $validated['service_id'],
                                     'type'               => AgentExpense::generalExpenses,
-                                    'value'              => (float) $data['cost'],
+                                    'value'              => (float) $money['price'],
+                                    'currency'           => $money['currency'],
+                                    'foreign_amount'     => $money['foreign_amount'],
+                                    'exchange_rate'      => $money['exchange_rate'],
                                     'notes'              => $transactionName,
                                     'user_id'            => auth()->id(),
                                     'admin_approval'     => 1,
@@ -175,7 +183,12 @@ class ReceiptController extends Controller
                 $hadLinkedService = (bool) $locked->booking_service_id;
 
                 $validated = $request->validated();
-                $data = $this->normalizedReceiptData($validated);
+                $money = InvoiceCurrency::normalizeLine([
+                    'currency' => $validated['currency'] ?? InvoiceCurrency::EGP,
+                    'price' => $validated['cost'] ?? 0,
+                    'exchange_rate' => $validated['exchange_rate'] ?? null,
+                ]);
+                $data = $this->normalizedReceiptData($validated, $money);
                 $sync = app(BookingSupplierReceiptSync::class);
 
                 // Already mirrored as booking service (supplier): update BS then re-sync receipt/balance
@@ -203,15 +216,14 @@ class ReceiptController extends Controller
                         return;
                     }
 
-                    $bsPayload = [
+                    $bsPayload = array_merge([
                         'booking_id' => $data['booking_id'],
-                        'price' => $data['cost'],
                         'note' => $data['notes'] ?? null,
                         'payment_type' => 'supplier',
                         'supplier_id' => $data['supplier_id'] ?? null,
                         'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null,
                         'updated_by' => auth()->id(),
-                    ];
+                    ], $money);
 
                     if (!empty($validated['service_id'])) {
                         $bsPayload['service_id'] = (int) $validated['service_id'];
@@ -240,13 +252,13 @@ class ReceiptController extends Controller
 
                 // Newly linking to a booking with a service (create BookingService, keep current balance)
                 if (!empty($data['booking_id']) && !empty($validated['service_id']) && !$hadLinkedService) {
-                    $extra = ['service_id' => $validated['service_id']];
+                    $extra = array_merge(['service_id' => $validated['service_id']], $money);
                     if ($request->hasFile('image')) {
                         $extra['image'] = $request->file('image');
                     }
                     $sync->syncBookingServiceFromReceipt($locked, $extra);
                 } elseif ($hadLinkedService) {
-                    $this->mirrorToBookingService($locked, $validated, $request->file('image'));
+                    $this->mirrorToBookingService($locked, $validated, $request->file('image'), $money);
                 }
             });
         } catch (ValidationException $e) {
@@ -313,9 +325,17 @@ class ReceiptController extends Controller
         ], $overrides);
     }
 
-    private function normalizedReceiptData(array $data): array
+    private function normalizedReceiptData(array $data, ?array $money = null): array
     {
-        unset($data['booking_number'], $data['service_type_id'], $data['service_id'], $data['image'], $data['agent_id']);
+        unset(
+            $data['booking_number'],
+            $data['service_type_id'],
+            $data['service_id'],
+            $data['image'],
+            $data['agent_id'],
+            $data['currency'],
+            $data['exchange_rate']
+        );
 
         if (($data['payment_source'] ?? null) !== Receipt::PAYMENT_SOURCE_SUPPLIER) {
             $data['supplier_id'] = null;
@@ -326,7 +346,8 @@ class ReceiptController extends Controller
             $data['booking_id'] = null;
         }
 
-        $data['cost'] = round((float) ($data['cost'] ?? 0), 2);
+        // receipts.cost stores the EGP book amount (0 for USD without rate), matching BookingService.price.
+        $data['cost'] = round((float) ($money['price'] ?? $data['cost'] ?? 0), 2);
 
         return $data;
     }
@@ -341,7 +362,7 @@ class ReceiptController extends Controller
         };
     }
 
-    private function mirrorToBookingService(Receipt $receipt, array $validated = [], $image = null): void
+    private function mirrorToBookingService(Receipt $receipt, array $validated = [], $image = null, ?array $money = null): void
     {
         if (!$receipt->booking_service_id) {
             return;
@@ -355,15 +376,20 @@ class ReceiptController extends Controller
             return;
         }
 
-        $payload = [
+        $money = $money ?? InvoiceCurrency::normalizeLine([
+            'currency' => $validated['currency'] ?? $bookingService->currency ?? InvoiceCurrency::EGP,
+            'price' => $validated['cost'] ?? $receipt->cost,
+            'exchange_rate' => $validated['exchange_rate'] ?? $bookingService->exchange_rate,
+        ]);
+
+        $payload = array_merge([
             'booking_id' => $receipt->booking_id,
-            'price' => $receipt->cost,
             'note' => $receipt->notes,
             'payment_type' => $this->mapPaymentType($receipt->payment_source),
             'supplier_id' => $receipt->supplier_id,
             'supplier_invoice_number' => $receipt->supplier_invoice_number,
             'updated_by' => auth()->id(),
-        ];
+        ], $money);
 
         if (!empty($validated['service_id'])) {
             $payload['service_id'] = (int) $validated['service_id'];

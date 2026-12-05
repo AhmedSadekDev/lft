@@ -68,7 +68,20 @@
                             <tr>
                                 <td>{{ $receipt->id }}</td>
                                 <td>{{ optional($receipt->created_at)->format('Y-m-d') }}</td>
-                                <td class="font-weight-bold">{{ number_format((float) $receipt->cost, 2) }}</td>
+                                <td class="font-weight-bold">
+                                    @php
+                                        $bs = $receipt->bookingService;
+                                        $isUsd = $bs && strtoupper((string) ($bs->currency ?? 'EGP')) === 'USD';
+                                    @endphp
+                                    @if($isUsd)
+                                        ${{ number_format((float) ($bs->foreign_amount ?? 0), 2) }}
+                                        @if($bs->exchange_rate)
+                                            <small class="text-muted d-block">≈ {{ number_format((float) $bs->price, 2) }} ج.م</small>
+                                        @endif
+                                    @else
+                                        {{ number_format((float) $receipt->cost, 2) }} ج.م
+                                    @endif
+                                </td>
                                 <td>
                                     @if($receipt->payment_source === 'supplier') مورد
                                     @elseif($receipt->payment_source === 'safe') الخزنة

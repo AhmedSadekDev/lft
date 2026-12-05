@@ -21,6 +21,13 @@
         $service_type_id ?? ($bookingService?->service?->service_category_id)
     );
     $currentServiceId = old('service_id', $bookingService->service_id ?? null);
+    $lineCurrency = old('currency', isset($bookingService) ? ($bookingService->currency ?? 'EGP') : 'EGP');
+    $lineAmount = old('cost', isset($bookingService)
+        ? (($bookingService->currency ?? 'EGP') === 'USD'
+            ? $bookingService->foreign_amount
+            : ($bookingService->price ?? ($receipt->cost ?? null)))
+        : (isset($receipt) ? $receipt->cost : null));
+    $lineRate = old('exchange_rate', isset($bookingService) ? $bookingService->exchange_rate : null);
 @endphp
 
 @if($method == 'POST')
@@ -103,17 +110,47 @@
             </div>
         </div>
 
-        <div class="col-md-6">
+        <div class="col-md-4">
             <div class="form-group">
-                {!! Form::label('cost', 'التكلفة', ['class' => 'required-field']) !!}
-                {!! Form::number('cost', old('cost', isset($receipt) ? $receipt->cost : null), [
+                {!! Form::label('currency', 'العملة', ['class' => 'required-field']) !!}
+                {!! Form::select(
+                    'currency',
+                    ['EGP' => 'جنيه مصري (ج.م)', 'USD' => 'دولار أمريكي ($)'],
+                    $lineCurrency,
+                    ['id' => 'currency', 'class' => 'form-control', 'required' => 'required']
+                ) !!}
+                @error('currency') <small class="text-danger">{{ $message }}</small> @enderror
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="form-group">
+                {!! Form::label('cost', 'التكلفة', ['class' => 'required-field', 'id' => 'cost_label']) !!}
+                {!! Form::number('cost', $lineAmount, [
                     'class' => 'form-control',
                     'id' => 'cost',
                     'step' => '0.01',
                     'min' => '0',
                     'required' => true,
                 ]) !!}
-                @error('cost') <small class="text-danger">{{ $message }}</small> @enderror
+                <small class="text-muted" id="cost_hint">أدخل المبلغ بالجنيه المصري</small>
+                @error('cost') <small class="text-danger d-block">{{ $message }}</small> @enderror
+            </div>
+        </div>
+
+        <div class="col-md-4" id="exchange_rate_field">
+            <div class="form-group">
+                {!! Form::label('exchange_rate', 'سعر الصرف (اختياري — ج.م لكل $1)') !!}
+                {!! Form::number('exchange_rate', $lineRate, [
+                    'class' => 'form-control',
+                    'id' => 'exchange_rate',
+                    'step' => '0.000001',
+                    'min' => '0',
+                    'placeholder' => 'اختياري للمرجع / عهدة المندوب',
+                ]) !!}
+                <small class="text-muted">الدولار يتجمع لوحده في كشف الحساب. سعر الصرف اختياري للمرجع أو حساب عهدة المندوب بالمصري.</small>
+                @error('exchange_rate') <small class="text-danger d-block">{{ $message }}</small> @enderror
+                <div class="mt-2 font-weight-bold" id="egp_preview"></div>
             </div>
         </div>
 
@@ -273,6 +310,34 @@
     document.getElementById('payment_source').addEventListener('change', toggleSupplierFields);
     toggleSupplierFields();
 
+    function toggleCurrencyFields() {
+        var isUsd = $('#currency').val() === 'USD';
+        $('#exchange_rate_field').toggle(isUsd);
+        $('#cost_label').text(isUsd ? 'المبلغ بالدولار' : 'التكلفة');
+        $('#cost_hint').text(isUsd
+            ? 'أدخل المبلغ بالدولار — يُسجّل في رصيد الدولار منفصلًا'
+            : 'أدخل المبلغ بالجنيه المصري');
+        $('#exchange_rate').prop('required', false);
+        updateEgpPreview();
+    }
+
+    function updateEgpPreview() {
+        if ($('#currency').val() !== 'USD') {
+            $('#egp_preview').text('');
+            return;
+        }
+        var amount = parseFloat($('#cost').val()) || 0;
+        var rate = parseFloat($('#exchange_rate').val()) || 0;
+        if (amount > 0 && rate > 0) {
+            $('#egp_preview').text('سيُضاف ' + (amount * rate).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }) + ' ج.م كمرجع / عهدة (الدولار منفصل في كشف الحساب)');
+        } else {
+            $('#egp_preview').text('');
+        }
+    }
+
     $('#booking_id').on('changed.bs.select change', function () {
         var selected = $(this).find('option:selected');
         var number = selected.data('booking-number') || '';
@@ -291,6 +356,9 @@
         if (serviceTypeId && serviceTypeId !== 'to_be_disabled') {
             loadServices(serviceTypeId, selectedServiceId);
         }
+        toggleCurrencyFields();
+        $('#currency').on('change', toggleCurrencyFields);
+        $('#cost, #exchange_rate').on('input', updateEgpPreview);
     });
 </script>
 @endpush

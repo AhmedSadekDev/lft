@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin\Receipt;
 
 use App\Models\Booking;
 use App\Models\Receipt;
+use App\Support\InvoiceCurrency;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -23,6 +24,8 @@ class StoreReceiptRequest extends FormRequest
             'service_type_id' => ['required', 'exists:service_categories,id'],
             'service_id' => ['required', 'exists:services,id'],
             'cost' => ['required', 'numeric', 'min:0'],
+            'currency' => ['required', Rule::in([InvoiceCurrency::EGP, InvoiceCurrency::USD])],
+            'exchange_rate' => ['nullable', 'numeric', 'min:0'],
             'payment_source' => ['required', Rule::in([
                 Receipt::PAYMENT_SOURCE_SAFE,
                 Receipt::PAYMENT_SOURCE_REPRESENTATIVE,

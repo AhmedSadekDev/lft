@@ -64,6 +64,10 @@
                                     <div class="e-inv-panel__title">أعمدة ملف الإكسيل / TABLE</div>
                                     <div class="e-inv-panel__body">
                                         <div class="e-inv-checks">
+                                            <label class="e-inv-check"><input type="checkbox" checked disabled> رقم الحجز</label>
+                                            <label class="e-inv-check"><input type="checkbox" checked disabled> اسم المصنع</label>
+                                            <label class="e-inv-check"><input type="checkbox" checked disabled> عناية</label>
+                                            <label class="e-inv-check"><input type="checkbox" checked disabled> رقم الشهادة</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.document_type" checked> نوع العملية</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.document_version"> مصدر المستند</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.status" checked> حالة السداد</label>
@@ -74,11 +78,11 @@
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.electronic_id" checked> معرف الفاتورة</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.signature"> جهة التوقيع</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.external_link"> رابط الفاتورة</label>
-                                            <label class="e-inv-check"><input type="checkbox" data-opt="excel.po_reference"> رقم الحجز</label>
+                                            <label class="e-inv-check"><input type="checkbox" data-opt="excel.po_reference"> رقم الحجز (مرجع)</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.so_reference"> معرف الحجز</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.tax_columns" checked> أعمدة الضريبة</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.discount_columns" checked> أعمدة الخصم</label>
-                                            <label class="e-inv-check"><input type="checkbox" data-opt="excel.group_items"> تفصيل البنود</label>
+                                            <label class="e-inv-check"><input type="checkbox" data-opt="excel.group_items"> تفصيل البنود (+ إجمالي I / R / B)</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.credit_note_negative" checked> الحفاظ على المبالغ السالبة</label>
                                             <label class="e-inv-check"><input type="checkbox" data-opt="excel.ignore_rejected"> تجاهل الفواتير بدون حجز</label>
                                         </div>

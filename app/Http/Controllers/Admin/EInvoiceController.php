@@ -31,6 +31,8 @@ class EInvoiceController extends Controller
     {
         $query = Invoice::query()->with([
             'booking.company',
+            'booking.factory',
+            'booking.employee',
             'booking.bookingServices.service',
             'invoicePayments',
         ]);
@@ -103,9 +105,11 @@ class EInvoiceController extends Controller
                 }
 
                 $name = $result['download_name'] ?? ('invoices-'.now()->format('Ymd-His').'.pdf');
+                $contentType = $result['content_type']
+                    ?? (str_ends_with(strtolower($name), '.zip') ? 'application/zip' : 'application/pdf');
 
                 return response()->download($result['path'], $name, [
-                    'Content-Type' => 'application/pdf',
+                    'Content-Type' => $contentType,
                 ])->deleteFileAfterSend(true);
             }
 

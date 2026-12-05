@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BookingService;
 use App\Models\Receipt;
 use App\Models\Supplier;
+use App\Support\InvoiceCurrency;
 
 class BookingSupplierReceiptSync
 {
@@ -95,10 +96,29 @@ class BookingSupplierReceiptSync
             default => 'supplier',
         };
 
-        $payload = [
+        // Prefer already-normalized money from the receipts form; otherwise derive from cost.
+        if (isset($extra['currency'], $extra['price']) && array_key_exists('foreign_amount', $extra)) {
+            $money = [
+                'currency' => InvoiceCurrency::normalize($extra['currency']),
+                'price' => round((float) $extra['price'], 2),
+                'foreign_amount' => $extra['foreign_amount'] !== null
+                    ? round((float) $extra['foreign_amount'], 2)
+                    : null,
+                'exchange_rate' => isset($extra['exchange_rate']) && (float) $extra['exchange_rate'] > 0
+                    ? round((float) $extra['exchange_rate'], 6)
+                    : null,
+            ];
+        } else {
+            $money = InvoiceCurrency::normalizeLine([
+                'currency' => $extra['currency'] ?? InvoiceCurrency::EGP,
+                'price' => $extra['price'] ?? $receipt->cost,
+                'exchange_rate' => $extra['exchange_rate'] ?? null,
+            ]);
+        }
+
+        $payload = array_merge([
             'booking_id' => $receipt->booking_id,
             'service_id' => (int) $serviceId,
-            'price' => round((float) $receipt->cost, 2),
             'note' => $receipt->notes,
             'payment_type' => $paymentType,
             'supplier_id' => $receipt->payment_source === Receipt::PAYMENT_SOURCE_SUPPLIER
@@ -106,7 +126,7 @@ class BookingSupplierReceiptSync
                 : null,
             'supplier_invoice_number' => $receipt->supplier_invoice_number,
             'updated_by' => auth()->id(),
-        ];
+        ], $money);
 
         if (!empty($extra['image'])) {
             $payload['image'] = $extra['image'];
