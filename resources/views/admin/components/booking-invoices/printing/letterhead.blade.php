@@ -66,8 +66,7 @@
             background: #fff !important;
             padding: 6px 8px !important;
             margin: 0 0 8px 0 !important;
-            border: 1px solid #000 !important;
-            border-bottom: 2px solid #8B4513 !important;
+            border: 1px solid #1E5A8C !important;
             page-break-inside: avoid !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -118,9 +117,20 @@
         }
 
         .invoice-title-banner {
-            background: #DC143C !important;
+            background: #fff !important;
+            border: 1px solid #1E5A8C !important;
+            color: #000 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
+        }
+
+        .invoice-title-banner h2,
+        .invoice-title-banner span {
+            color: #000 !important;
+        }
+
+        .company-print-name {
+            color: #000 !important;
         }
     }
 
@@ -150,8 +160,7 @@
         background: #fff;
         padding: 10px 12px;
         margin-bottom: 10px;
-        border: 1px solid #000;
-        border-bottom: 2px solid #8B4513;
+        border: 1px solid #1E5A8C;
      ">
 
     <!-- TOP ROW: Logo on Left, Company Info on Right -->
@@ -208,7 +217,7 @@
             direction: rtl;
         ">
             <div class="company-print-name" style="
-                color: #DC143C;
+                color: #000;
                 font-size: 20px;
                 font-weight: bold;
                 font-family: 'Cairo', sans-serif;
@@ -260,7 +269,7 @@
                     $firstPart = $nameParts[0] ?? $displayName;
                     $restParts = count($nameParts) > 1 ? implode(' ', array_slice($nameParts, 1)) : '';
                 @endphp
-                <span style="color: #DC143C; font-weight: bold;">{{ $firstPart }}</span>
+                <span style="color: #1E5A8C; font-weight: bold;">{{ $firstPart }}</span>
                 @if($restParts)
                     <span style="color: #333;">{{ $restParts }}</span>
                 @endif
@@ -272,10 +281,10 @@
 </div>
 
 <!-- Invoice Title and Number -->
-<div class="invoice-title-banner" style="background: #DC143C; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; display: block !important; visibility: visible !important; page-break-inside: avoid; position: relative; z-index: 2;">
+<div class="invoice-title-banner" style="background: #fff; border: 1px solid #1E5A8C; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; display: block !important; visibility: visible !important; page-break-inside: avoid; position: relative; z-index: 2;">
     <div style="display: flex; align-items: center; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 8px;">
-            <h2 style="font-family: 'Cairo', sans-serif; color: #fff; margin: 0; font-size: 16px; font-weight: 700;">{{ str_replace('فواتير', 'فاتوره', $document_title ?? '') }} - {{ $clientName }}</h2>
+            <h2 style="font-family: 'Cairo', sans-serif; color: #000; margin: 0; font-size: 16px; font-weight: 700;">{{ str_replace('فواتير', 'فاتوره', $document_title ?? '') }} - {{ $clientName }}</h2>
         </div>
         <div style="display: flex; align-items: center; gap: 12px;">
             <div style="display: flex; align-items: center; gap: 4px;">
@@ -288,12 +297,12 @@
                         ? 'رقم:'
                         : 'فاتورة رقم:';
                 @endphp
-                <span style="color: #fff; font-weight: 600; font-size: 11px;">{{ $numberLabel }}</span>
-                <span dir="ltr" style="color: #fff; font-size: 12px; font-weight: 700; direction: ltr; unicode-bidi: isolate;">{{ $resolvedDocumentNumber }}</span>
+                <span style="color: #000; font-weight: 600; font-size: 11px;">{{ $numberLabel }}</span>
+                <span dir="ltr" style="color: #000; font-size: 12px; font-weight: 700; direction: ltr; unicode-bidi: isolate;">{{ $resolvedDocumentNumber }}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 4px;">
-                <span style="color: #fff; font-weight: 600; font-size: 11px;">التاريخ:</span>
-                <span style="color: #fff; font-size: 11px;">{{ optional($invoice->created_at)->format('d-m-Y') }}</span>
+                <span style="color: #000; font-weight: 600; font-size: 11px;">التاريخ:</span>
+                <span style="color: #000; font-size: 11px;">{{ optional($invoice->created_at)->format('d-m-Y') }}</span>
             </div>
         </div>
     </div>
@@ -302,7 +311,7 @@
 <!-- Company and Booking Details -->
 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; position: relative; z-index: 2;">
     <!-- Left: Recipient Information -->
-    <div style="background: #fff; padding: 6px 10px; border-radius: 6px; border: 1px solid #dee2e6; border-right: 3px solid #DC143C;">
+    <div style="background: #fff; padding: 6px 10px; border-radius: 6px; border: 1px solid #1E5A8C;">
         <div style="display: flex; flex-direction: column; gap: 4px;">
             <div style="display: flex; align-items: center; gap: 4px;">
                 <span style="font-weight: 700; color: #495057; font-size: 10px; min-width: 75px;">👤 عناية:</span>
@@ -322,7 +331,7 @@
     </div>
 
     <!-- Right: Manufacturer Information -->
-    <div style="background: #fff; padding: 6px 10px; border-radius: 6px; border: 1px solid #dee2e6; border-right: 3px solid #28a745;">
+    <div style="background: #fff; padding: 6px 10px; border-radius: 6px; border: 1px solid #1E5A8C;">
         <div style="display: flex; flex-direction: column; gap: 4px;">
             @php
                 $firstContainer = $invoice->booking->bookingContainers->first();

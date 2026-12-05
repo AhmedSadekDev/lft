@@ -1,5 +1,5 @@
 <table style="display: table; width: 100%; margin-top: 0.5rem; border-spacing: 0; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);">
-    <thead style="background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); color: #fff; font-family: 'Cairo', sans-serif; font-size: 0.9rem; vertical-align: middle;">
+    <thead style="background: #fff; color: #000; border-bottom: 1px solid #1E5A8C; font-family: 'Cairo', sans-serif; font-size: 0.9rem; vertical-align: middle;">
         <tr>
             <th style="padding: 12px 15px; text-align: center; font-weight: 700; border-right: 1px solid rgba(255, 255, 255, 0.1); width: 60px;">م</th>
             <th style="padding: 12px 15px; text-align: start; font-weight: 700; border-right: 1px solid rgba(255, 255, 255, 0.1);">تفاصيل المصاريف</th>

@@ -2,16 +2,17 @@
     $tableTitle = $table_title_override
         ?? (($is_attachments ?? false) ? 'الايصالات' : 'تفاصيل الفاتورة');
     $isBw = !empty($bw);
-    $theadBg = $isBw ? '#e0e0e0' : 'linear-gradient(135deg, #DC143C 0%, #B22222 100%)';
-    $theadColor = $isBw ? '#000' : '#fff';
-    $borderColor = $isBw ? '#000' : '#dee2e6';
+    $accent = '#1E5A8C';
+    $theadBg = '#fff';
+    $theadColor = '#000';
+    $borderColor = $isBw ? '#1E5A8C' : $accent;
     $rowContext = $row_context ?? null;
 @endphp
 <table style="display: table; width: 100%; margin-top: 0.2rem; border-spacing: 0; border: 1px solid {{ $borderColor }}; border-radius: 4px; overflow: hidden;">
-    <thead style="background: {{ $theadBg }}; color: {{ $theadColor }}; font-family: 'Cairo', sans-serif; font-size: 0.7rem; vertical-align: middle;">
+    <thead style="background: {{ $theadBg }}; color: {{ $theadColor }}; font-family: 'Cairo', sans-serif; font-size: 0.7rem; vertical-align: middle; border-bottom: 1px solid {{ $borderColor }};">
         <tr>
-            <th style="padding: 5px 8px; text-align: center; font-weight: 700; border-right: 1px solid {{ $isBw ? '#000' : 'rgba(255, 255, 255, 0.1)' }}; width: 50px;">م</th>
-            <th style="padding: 5px 8px; text-align: start; font-weight: 700; border-right: 1px solid {{ $isBw ? '#000' : 'rgba(255, 255, 255, 0.1)' }};">{{ $tableTitle }}</th>
+            <th style="padding: 5px 8px; text-align: center; font-weight: 700; border-right: 1px solid {{ $borderColor }}; width: 50px;">م</th>
+            <th style="padding: 5px 8px; text-align: start; font-weight: 700; border-right: 1px solid {{ $borderColor }};">{{ $tableTitle }}</th>
             <th style="padding: 5px 8px; text-align: center; font-weight: 700; width: 110px;">التكلفة</th>
         </tr>
     </thead>

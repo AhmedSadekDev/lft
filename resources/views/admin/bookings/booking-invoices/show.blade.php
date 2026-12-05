@@ -276,7 +276,7 @@
         {{-- الصفحة 1: الفاتورة الضريبية فقط (مع هيدر) --}}
         <div class="invoice-wrapper">
             <div class="print" id="printableAreaDetailedTax"
-                 style="width: 100%; margin: 0; padding: 12px 16px; border: 2px solid #DC143C; border-radius: 8px; background: #fff;">
+                 style="width: 100%; margin: 0; padding: 12px 16px; border: 1px solid #1E5A8C; border-radius: 6px; background: #fff;">
                 <div class="invoice" style="overflow: visible;">
                     @include('admin.components.booking-invoices.printing.letterhead', [
                         'document_title' => __('admin.invoice'),
@@ -285,7 +285,7 @@
 
                     @include('admin.components.booking-invoices.printing.section-block', [
                         'group' => $taxGroup,
-                        'border_color' => '#DC143C',
+                        'border_color' => '#1E5A8C',
                         'table_title' => 'تفاصيل الفاتورة',
                         'hide_title' => true,
                         'row_context' => 'tax',
@@ -297,9 +297,9 @@
         {{-- الصفحة 2: الإيصالات + خدمات بياتة (بدون هيدر/فوتر) --}}
         <div class="invoice-wrapper">
             <div class="print attachments-print-page" id="printableAreaDetailedAttachments"
-                 style="width: 100%; margin: 0; padding: 12px 16px; border: 2px solid #333; border-radius: 8px; background: #fff;">
+                 style="width: 100%; margin: 0; padding: 12px 16px; border: 1px solid #1E5A8C; border-radius: 6px; background: #fff;">
                 <div class="invoice" style="overflow: visible;">
-                    <div style="text-align: center; margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 8px;">
+                    <div style="text-align: center; margin-bottom: 10px; border-bottom: 1px solid #1E5A8C; padding-bottom: 8px;">
                         <div style="font-size: 13px; font-weight: 700;">
                             رقم: <span dir="ltr" style="direction:ltr; unicode-bidi:isolate; display:inline-block;">{{ $invoice->invoice_number ?? '' }}-R/S</span>
                             &nbsp;|&nbsp;
@@ -309,8 +309,7 @@
 
                     @include('admin.components.booking-invoices.printing.section-block', [
                         'group' => $receiptGroup,
-                        'border_color' => '#000',
-                        'title_bg' => '#e0e0e0',
+                        'border_color' => '#1E5A8C',
                         'table_title' => 'الإيصالات',
                         'section_title' => 'الإيصالات',
                         'bw' => true,
@@ -320,8 +319,7 @@
                     @if ($hasAdditionalItems)
                         @include('admin.components.booking-invoices.printing.section-block', [
                             'group' => $additionalGroup,
-                            'border_color' => '#000',
-                            'title_bg' => '#e0e0e0',
+                            'border_color' => '#1E5A8C',
                             'table_title' => 'خدمات بياتة',
                             'section_title' => 'خدمات بياتة',
                             'bw' => true,
@@ -329,7 +327,7 @@
                         ])
                     @endif
 
-                    <div style="margin-top: 10px; border: 2px solid #000; padding: 10px 12px;">
+                    <div style="margin-top: 10px; border: 1px solid #1E5A8C; padding: 10px 12px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <span style="font-weight: 700; font-size: 13px;">{{ $attachmentsTotalLabel }}</span>
                             <span style="font-weight: 700; font-size: 15px;">{{ number_format($attachmentsSubtotal, 2) }} ج.م</span>
@@ -357,7 +355,7 @@
                 ])
                 @include('admin.components.booking-invoices.printing.section-block', [
                     'group' => $taxGroup,
-                    'border_color' => '#DC143C',
+                    'border_color' => '#1E5A8C',
                     'table_title' => 'تفاصيل الفاتورة',
                     'hide_title' => true,
                     'row_context' => 'tax',
@@ -365,7 +363,7 @@
             </div>
 
             <div class="attachments-print-page detailed-page-break" style="padding-top: 12px;">
-                <div style="text-align: center; margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 8px;">
+                <div style="text-align: center; margin-bottom: 10px; border-bottom: 1px solid #1E5A8C; padding-bottom: 8px;">
                     <div style="font-size: 13px; font-weight: 700;">
                         رقم: <span dir="ltr" style="direction:ltr; unicode-bidi:isolate; display:inline-block;">{{ $invoice->invoice_number ?? '' }}-R/S</span>
                         &nbsp;|&nbsp;
@@ -375,8 +373,7 @@
 
                 @include('admin.components.booking-invoices.printing.section-block', [
                     'group' => $receiptGroup,
-                    'border_color' => '#000',
-                    'title_bg' => '#e0e0e0',
+                    'border_color' => '#1E5A8C',
                     'table_title' => 'الإيصالات',
                     'section_title' => 'الإيصالات',
                     'bw' => true,
@@ -386,8 +383,7 @@
                 @if ($hasAdditionalItems)
                     @include('admin.components.booking-invoices.printing.section-block', [
                         'group' => $additionalGroup,
-                        'border_color' => '#000',
-                        'title_bg' => '#e0e0e0',
+                        'border_color' => '#1E5A8C',
                         'table_title' => 'خدمات بياتة',
                         'section_title' => 'خدمات بياتة',
                         'bw' => true,
@@ -395,7 +391,7 @@
                     ])
                 @endif
 
-                <div style="margin-top: 10px; border: 2px solid #000; padding: 10px 12px;">
+                <div style="margin-top: 10px; border: 1px solid #1E5A8C; padding: 10px 12px;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span style="font-weight: 700; font-size: 13px;">{{ $attachmentsTotalLabel }}</span>
                         <span style="font-weight: 700; font-size: 15px;">{{ number_format($attachmentsSubtotal, 2) }} ج.م</span>
@@ -415,10 +411,10 @@
     {{-- Combined / statement print --}}
     <div class="invoice-wrapper" style="display: none;" aria-hidden="true">
         <div class="print" id="printableAreaCombined"
-             style="width: 100%; margin: 0; padding: 12px 16px; background: #fff;">
+             style="width: 100%; margin: 0; padding: 12px 16px; background: #fff; border: 1px solid #1E5A8C; border-radius: 6px;">
             <div class="invoice" style="overflow: visible;">
                 {{-- Company / booking data + invoice number (same block as the invoice paper) --}}
-                <div style="margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 8px;">
+                <div style="margin-bottom: 12px; border-bottom: 1px solid #1E5A8C; padding-bottom: 8px;">
                     @include('admin.components.booking-invoices.printing.letterhead', [
                         'document_title' => 'كشف حساب',
                         'document_number' => $invoice->invoice_number,
@@ -433,7 +429,7 @@
                     'row_context' => null,
                 ])
 
-                <div style="margin-top: 10px; border: 2px solid #000; padding: 10px 12px;">
+                <div style="margin-top: 10px; border: 1px solid #1E5A8C; padding: 10px 12px;">
                     @include('admin.components.booking-invoices.printing.grand-adjustment-lines', [
                         'commercialDiscount' => $commercialDiscount,
                         'commercialAddition' => $commercialAddition,
@@ -467,17 +463,21 @@
                 ' padding: 6px 8px !important; margin: 0 0 8px 0 !important; }' +
                 '.logo-image, .logo-container img, .logo-container svg { max-width: 200px !important; max-height: 110px !important;' +
                 ' width: auto !important; height: auto !important; object-fit: contain !important; }' +
-                '.invoice-title-banner { background: #DC143C !important; }' +
+                '.invoice-title-banner { background: #fff !important; border: 1px solid #1E5A8C !important; color: #000 !important; }' +
+                '.invoice-title-banner h2, .invoice-title-banner span { color: #000 !important; }' +
+                '.company-print-name { color: #000 !important; }' +
                 'table { width: 100% !important; max-width: 100% !important; table-layout: fixed !important; border-collapse: collapse; word-wrap: break-word; }' +
                 '.print-sheet { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }';
 
             if (combined) {
                 pageCss +=
-                    '.letterhead-header { display: none !important; }' +
-                    'div, td, th, span, p { background: #fff !important; background-image: none !important; color: #000 !important; }' +
-                    'table { border: 1px solid #000 !important; }' +
-                    'table th { background: #e0e0e0 !important; border: 1px solid #000 !important; color: #000 !important; }' +
-                    'table td { border: 1px solid #000 !important; }';
+                    'div, td, th, span, p, h2 { background: #fff !important; background-image: none !important; color: #000 !important; }' +
+                    '.letterhead-header { border: 1px solid #1E5A8C !important; }' +
+                    '.company-print-name { color: #000 !important; }' +
+                    '.invoice-title-banner { border: 1px solid #1E5A8C !important; }' +
+                    'table { border: 1px solid #1E5A8C !important; }' +
+                    'table th { background: #fff !important; border: 1px solid #1E5A8C !important; color: #000 !important; }' +
+                    'table td { border: 1px solid #1E5A8C !important; }';
             }
 
             if (detailed) {
@@ -487,9 +487,9 @@
                     '.attachments-print-page, .attachments-print-page * { color: #000 !important; }' +
                     '.attachments-print-page div, .attachments-print-page td, .attachments-print-page th,' +
                     '.attachments-print-page span, .attachments-print-page p { background: #fff !important; background-image: none !important; }' +
-                    '.attachments-print-page table { border: 1px solid #000 !important; }' +
-                    '.attachments-print-page table th { background: #e0e0e0 !important; border: 1px solid #000 !important; color: #000 !important; }' +
-                    '.attachments-print-page table td { border: 1px solid #000 !important; }';
+                    '.attachments-print-page table { border: 1px solid #1E5A8C !important; }' +
+                    '.attachments-print-page table th { background: #fff !important; border: 1px solid #1E5A8C !important; color: #000 !important; }' +
+                    '.attachments-print-page table td { border: 1px solid #1E5A8C !important; }';
             }
 
             var frame = document.createElement('iframe');

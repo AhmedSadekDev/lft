@@ -6,11 +6,11 @@
     $addition = (float) ($printData['commercial_addition'] ?? 0);
     $grand = (float) ($combinedTotal ?? max(0, $taxTotal + $receiptTotal + $additionalTotal - $discount + $addition));
 @endphp
-<div style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 8px; border-radius: 6px; margin-top: 6px; border: 2px solid #dee2e6;">
-    <h3 style="font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 700; color: #212529; margin: 0 0 6px 0; text-align: center; padding-bottom: 4px; border-bottom: 2px solid #dc3545;">ملخص الأقسام</h3>
+<div style="background: #fff; padding: 8px; border-radius: 6px; margin-top: 6px; border: 1px solid #1E5A8C;">
+    <h3 style="font-family: 'Cairo', sans-serif; font-size: 12px; font-weight: 700; color: #212529; margin: 0 0 6px 0; text-align: center; padding-bottom: 4px; border-bottom: 1px solid #1E5A8C;">ملخص الأقسام</h3>
 
     <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin-bottom: 4px;">
-        <div style="background: #fff; padding: 4px 6px; border-radius: 4px; border-right: 2px solid #DC143C;">
+        <div style="background: #fff; padding: 4px 6px; border-radius: 4px; border: 1px solid #1E5A8C;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-weight: 700; color: #495057; font-size: 9px;">فاتورة ضريبية (I):</span>
                 <span style="font-weight: 700; color: #212529; font-size: 10px;">{{ number_format($taxTotal, 2) }} ج.م</span>
@@ -46,10 +46,10 @@
         @endif
     </div>
 
-    <div style="background: linear-gradient(135deg, #1E4DAE 0%, #0F75D2 100%); padding: 8px 12px; border-radius: 6px; margin-top: 4px;">
+    <div style="background: #fff; border: 1px solid #1E5A8C; padding: 8px 12px; border-radius: 6px; margin-top: 4px;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-weight: 700; color: #fff; font-size: 12px;">الإجمالي العام بعد التسوية:</span>
-            <span style="font-weight: 700; color: #fff; font-size: 16px;">{{ number_format($grand, 2) }} ج.م</span>
+            <span style="font-weight: 700; color: #000; font-size: 12px;">الإجمالي العام بعد التسوية:</span>
+            <span style="font-weight: 700; color: #000; font-size: 16px;">{{ number_format($grand, 2) }} ج.م</span>
         </div>
     </div>
 </div>

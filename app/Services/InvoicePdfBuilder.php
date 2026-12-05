@@ -107,8 +107,8 @@ class InvoicePdfBuilder
 
             $caption = e($attachment['caption']);
             $number = e((string) $invoice->invoice_number);
-            $page = '<div style="border:2px solid #DC143C; border-radius:8px; padding:8px;">'
-                . '<div style="background-color:#DC143C; border-radius:6px; padding:6px 10px; margin-bottom:8px; color:#ffffff; font-weight:bold; font-size:10.5pt; text-align:center;">'
+            $page = '<div style="border:1px solid #1E5A8C; border-radius:6px; padding:8px;">'
+                . '<div style="background-color:#ffffff; border:1px solid #1E5A8C; border-radius:6px; padding:6px 10px; margin-bottom:8px; color:#000000; font-weight:bold; font-size:10.5pt; text-align:center;">'
                 . 'مرفق ' . ($added + 1) . ' — ' . $caption
                 . ' &nbsp;|&nbsp; فاتورة <span dir="ltr">' . $number . '</span>'
                 . '</div>'
