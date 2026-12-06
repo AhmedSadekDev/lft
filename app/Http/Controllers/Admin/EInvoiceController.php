@@ -185,6 +185,7 @@ class EInvoiceController extends Controller
             'invoice_numbers' => 'required|string',
             'format' => 'required|string|in:pdf,json_xml,excel,database,table',
             'excel_type' => 'nullable|string|in:comprehensive,transactions,vat_sales,vat_purchases,form41,account_certificate',
+            'pdf_mode' => 'nullable|string|in:detailed,combined,with_images',
             'filename' => 'nullable|array',
             'excel' => 'nullable|array',
         ]);

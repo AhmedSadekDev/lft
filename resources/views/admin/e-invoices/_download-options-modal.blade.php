@@ -29,6 +29,24 @@
 
                 <div class="tab-content">
                     <div class="tab-pane fade show active" id="tabDownloadOptions" role="tabpanel">
+                        <div class="e-inv-pdf-modes mb-4">
+                            <div class="e-inv-pdf-modes__title">طريقة PDF — اختر قبل الضغط على زر PDF</div>
+                            <div class="e-inv-pdf-modes__grid">
+                                <label class="e-inv-pdf-choice e-inv-pdf-choice--detailed">
+                                    <input type="radio" name="pdf_mode" value="detailed">
+                                    <span>طباعة فاتورة مفصلة (I ثم R+S)</span>
+                                </label>
+                                <label class="e-inv-pdf-choice e-inv-pdf-choice--combined">
+                                    <input type="radio" name="pdf_mode" value="combined">
+                                    <span>طباعة كشف حساب (مجمّع)</span>
+                                </label>
+                                <label class="e-inv-pdf-choice e-inv-pdf-choice--images">
+                                    <input type="radio" name="pdf_mode" value="with_images" checked>
+                                    <span>تحميل PDF (الفاتورة + كل الصور)</span>
+                                </label>
+                            </div>
+                        </div>
+
                         <div class="row">
                             <div class="col-lg-6 mb-4">
                                 <div class="e-inv-panel e-inv-panel--blue">
@@ -54,21 +72,6 @@
                                                 تحميل كل الصفحات — <strong id="filteredInvoiceCount">{{ $filteredCount ?? 0 }}</strong> فاتورة
                                             </label>
                                             <div class="text-muted font-size-sm mt-2">PDF بحد أقصى 40 فاتورة لتجنّب ضغط السيرفر</div>
-                                        </div>
-                                        <div class="e-inv-pdf-modes mt-3">
-                                            <div class="e-inv-pdf-modes__title">طريقة PDF</div>
-                                            <label class="e-inv-radio">
-                                                <input type="radio" name="pdf_mode" value="detailed">
-                                                <span>فاتورة مفصلة (I ثم R+S)</span>
-                                            </label>
-                                            <label class="e-inv-radio">
-                                                <input type="radio" name="pdf_mode" value="combined">
-                                                <span>كشف حساب (مجمّع)</span>
-                                            </label>
-                                            <label class="e-inv-radio">
-                                                <input type="radio" name="pdf_mode" value="with_images" checked>
-                                                <span>الفاتورة + كل الصور</span>
-                                            </label>
                                         </div>
                                     </div>
                                 </div>
@@ -244,16 +247,38 @@
         padding: .85rem 1rem; background: var(--surface-secondary, #f8fafc);
     }
     .e-inv-pdf-modes {
-        border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
-        padding: .85rem 1rem; background: var(--surface, #fff);
-        display: flex; flex-direction: column; gap: .55rem;
+        border: 1px solid var(--border, #cbd5e1); border-radius: 14px;
+        padding: 1rem 1.1rem; background: var(--surface, #fff);
     }
-    .e-inv-pdf-modes__title { font-weight: 800; font-size: 13px; color: var(--text-primary, #111); margin-bottom: .15rem; }
-    .e-inv-radio {
-        display: flex; align-items: flex-start; gap: .55rem; margin: 0;
-        font-size: 13px; color: var(--text-primary, #111); cursor: pointer; line-height: 1.35;
+    .e-inv-pdf-modes__title {
+        font-weight: 800; font-size: 14px; color: var(--text-primary, #111); margin-bottom: .75rem;
     }
-    .e-inv-radio input { margin-top: .2rem; flex: 0 0 auto; }
+    .e-inv-pdf-modes__grid {
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem;
+    }
+    .e-inv-pdf-choice {
+        position: relative; margin: 0; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        min-height: 52px; padding: .7rem .85rem; border-radius: 10px;
+        border: 2px solid transparent; text-align: center;
+        font-size: 13px; font-weight: 700; line-height: 1.35; color: #fff;
+        transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease;
+        user-select: none;
+    }
+    .e-inv-pdf-choice input {
+        position: absolute; opacity: 0; pointer-events: none;
+    }
+    .e-inv-pdf-choice--detailed { background: #c62828; }
+    .e-inv-pdf-choice--combined { background: #37474f; }
+    .e-inv-pdf-choice--images { background: #455a64; }
+    .e-inv-pdf-choice:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(15, 23, 42, .18); }
+    .e-inv-pdf-choice:has(input:checked) {
+        border-color: #0d47a1;
+        box-shadow: 0 0 0 3px rgba(30, 136, 229, .35);
+    }
+    @media (max-width: 991px) {
+        .e-inv-pdf-modes__grid { grid-template-columns: 1fr; }
+    }
     .e-inv-textarea { border-radius: 12px; resize: vertical; min-height: 180px; }
     .e-inv-textarea--ltr {
         direction: ltr; text-align: left; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
