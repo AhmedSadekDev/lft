@@ -2,7 +2,7 @@
 
 @section('content')
 <div class="container-fluid lft-simple-page">
-    @include('layouts.includes.breadcrumb', ['page' => 'معاينة TABLE للفواتير الإلكترونية'])
+    @include('layouts.includes.breadcrumb', ['page' => 'معاينة TABLE لقائمة الفواتير'])
 
     <div class="card card-custom gutter-b">
         <div class="card-header py-5">

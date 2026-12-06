@@ -30,7 +30,7 @@
 
 @section('content')
 <div class="container-fluid lft-simple-page">
-    @include('layouts.includes.breadcrumb', ['page' => 'الفواتير الإلكترونية'])
+    @include('layouts.includes.breadcrumb', ['page' => 'قائمة الفواتير'])
 
     <div class="card card-custom gutter-b lft-simple-card lft-simple-card--wide">
         <div class="card-header flex-wrap align-items-center py-5">
