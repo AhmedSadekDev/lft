@@ -60,7 +60,9 @@ final class CompanyCurrencyLedger
             $buckets[InvoiceCurrency::USD] = $primary;
         } else {
             $buckets[InvoiceCurrency::EGP] = $primary;
-            $buckets[InvoiceCurrency::USD] = round((float) ($invoice->usd_amount ?? 0), 2);
+            $buckets[InvoiceCurrency::USD] = method_exists($invoice, 'resolveUsdReceivableAmount')
+                ? round((float) $invoice->resolveUsdReceivableAmount(), 2)
+                : round((float) ($invoice->usd_amount ?? 0), 2);
         }
 
         return $buckets;

@@ -928,9 +928,9 @@ class AccountController extends Controller
             ->whereHas('invoice')
             ->with([
                 'invoice.invoicePayments',
-                'invoice.booking.bookingContainers',
-                'invoice.booking.bookingServices.service.serviceCategory',
-                'invoice.booking.expenses.service.serviceCategory',
+                'bookingContainers',
+                'bookingServices.service.serviceCategory',
+                'expenses.service.serviceCategory',
                 'employee',
             ])
             ->orderBy('created_at', 'asc')
@@ -941,6 +941,7 @@ class AccountController extends Controller
             if (! $invoice) {
                 continue;
             }
+            $invoice->setRelation('booking', $booking);
 
             $remaining = CompanyCurrencyLedger::invoiceRemaining(
                 $invoice,
@@ -1796,12 +1797,18 @@ class AccountController extends Controller
             ->whereHas('invoice', function ($query) use ($fromDate) {
                 $query->whereDate('created_at', '<', $fromDate);
             })
-            ->with(['invoice.invoicePayments'])
+            ->with([
+                'invoice.invoicePayments',
+                'bookingContainers',
+                'bookingServices',
+                'expenses',
+            ])
             ->get();
 
         foreach ($invoices as $booking) {
             $invoice = $booking->invoice;
             if ($invoice) {
+                $invoice->setRelation('booking', $booking);
                 $invoiceBuckets = CompanyCurrencyLedger::add(
                     $invoiceBuckets,
                     CompanyCurrencyLedger::invoiceTotals($invoice, fn ($inv) => $this->calculateInvoiceTotal($inv))
@@ -1909,7 +1916,12 @@ class AccountController extends Controller
             ->whereHas('invoice', function ($query) use ($fromDate, $toDate) {
                 $query->whereBetween('created_at', [$fromDate, $toDate . ' 23:59:59']);
             })
-            ->with(['invoice.invoicePayments'])
+            ->with([
+                'invoice.invoicePayments',
+                'bookingContainers',
+                'bookingServices',
+                'expenses',
+            ])
             ->orderBy('created_at', 'desc')
             ->get()
             ->map(function ($booking) {
@@ -1917,6 +1929,7 @@ class AccountController extends Controller
                 if (! $invoice) {
                     return null;
                 }
+                $invoice->setRelation('booking', $booking);
                 $totals = CompanyCurrencyLedger::invoiceTotals($invoice, fn ($inv) => $this->calculateInvoiceTotal($inv));
                 $paid = CompanyCurrencyLedger::invoicePaid($invoice);
                 $remaining = CompanyCurrencyLedger::sub($totals, $paid);
@@ -2026,7 +2039,12 @@ class AccountController extends Controller
 
         $invoices = $company->bookings()
             ->whereHas('invoice')
-            ->with(['invoice.invoicePayments'])
+            ->with([
+                'invoice.invoicePayments',
+                'bookingContainers',
+                'bookingServices',
+                'expenses',
+            ])
             ->get();
 
         foreach ($invoices as $booking) {
@@ -2034,6 +2052,7 @@ class AccountController extends Controller
             if (! $invoice) {
                 continue;
             }
+            $invoice->setRelation('booking', $booking);
             $invoiceBuckets = CompanyCurrencyLedger::add(
                 $invoiceBuckets,
                 CompanyCurrencyLedger::invoiceTotals($invoice, fn ($inv) => $this->calculateInvoiceTotal($inv))

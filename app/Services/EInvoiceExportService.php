@@ -404,15 +404,17 @@ class EInvoiceExportService
     public const PDF_MAX_INVOICES = 40;
 
     /**
-     * Export invoices as the same detailed PDF used on the booking invoice page
-     * (papers I/R/S + attached receipt images). One invoice → PDF; several → ZIP.
+     * Export invoices as PDF matching booking-invoice print modes.
+     * Modes: detailed (I then R+S), combined (statement), with_images (detailed + receipt images).
+     * One invoice → PDF; several → ZIP.
      *
      * @param  array<string, mixed>  $filenameOptions
      * @return array{path: string, download_name: string, content_type: string, errors: array<int, string>}
      */
-    public function exportLocalPdfZip(Collection $invoices, array $filenameOptions): array
+    public function exportLocalPdfZip(Collection $invoices, array $filenameOptions, string $pdfMode = InvoicePdfBuilder::MODE_WITH_IMAGES): array
     {
         $filenameOptions = $this->normalizeBoolOptions($filenameOptions);
+        $pdfMode = InvoicePdfBuilder::normalizeMode($pdfMode);
 
         if ($invoices->count() > self::PDF_MAX_INVOICES) {
             return [
@@ -457,7 +459,7 @@ class EInvoiceExportService
             try {
                 $invoice->booking->loadExpensesForDisplay();
                 $printData = $printBuilder->build($invoice);
-                $built = $pdfBuilder->build($invoice, $printData);
+                $built = $pdfBuilder->build($invoice, $printData, $pdfMode);
 
                 $mapped = $mappedLookup->get($invoice->id, [
                     'invoice_id' => $invoice->id,
@@ -537,7 +539,7 @@ class EInvoiceExportService
 
         return [
             'path' => $zipPath,
-            'download_name' => 'invoices-detailed-'.count($files).'-'.now()->format('Ymd-His').'.zip',
+            'download_name' => 'invoices-'.$pdfMode.'-'.count($files).'-'.now()->format('Ymd-His').'.zip',
             'content_type' => 'application/zip',
             'errors' => $errors,
         ];

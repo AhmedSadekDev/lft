@@ -345,6 +345,17 @@
         return !!$.data(sel, 'selectpicker');
     };
 
+    // While the live-search box is focused / dropdown is open, refresh() destroys the
+    // input and leaves only the first typed character — skip refresh until it closes.
+    var isSelectpickerBusy = function (sel) {
+        if (!sel || !sel.closest) return false;
+        var wrap = sel.closest('.bootstrap-select');
+        if (!wrap) return false;
+        if (wrap.classList.contains('show') || wrap.classList.contains('open')) return true;
+        var active = document.activeElement;
+        return !!(active && active.closest && active.closest('.bootstrap-select') === wrap);
+    };
+
     var addSearchTokens = function (sel) {
         var added = false;
         Array.prototype.forEach.call(sel.options, function (opt) {
@@ -379,7 +390,7 @@
         }
         // .selectpicker elements may already have been initialized by the plugin itself
         if (isEnhanced(sel)) {
-            if (addSearchTokens(sel)) $(sel).selectpicker('refresh');
+            if (addSearchTokens(sel) && !isSelectpickerBusy(sel)) $(sel).selectpicker('refresh');
             return;
         }
         if ($(sel).is(SKIP_SELECTOR) || $(sel).closest(SKIP_CLOSEST).length || parseInt(sel.getAttribute('size'), 10) > 1) return;
@@ -440,6 +451,11 @@
         });
         refresh.forEach(function (sel) {
             if (!isEnhanced(sel)) return;
+            if (isSelectpickerBusy(sel)) {
+                // Retry after the user finishes searching/selecting.
+                queueOnce(pendingRefresh, sel);
+                return;
+            }
             addSearchTokens(sel);
             $(sel).selectpicker('refresh');
         });
@@ -447,6 +463,13 @@
         observer.takeRecords();
         observer.observe(document.body, OBSERVE_OPTIONS);
     };
+
+    // Apply any deferred refreshes once the searchable dropdown closes.
+    $(document).on('hidden.bs.select', 'select', function () {
+        if (!isEnhanced(this)) return;
+        queueOnce(pendingRefresh, this);
+        queueFlush();
+    });
 
     var queueFlush = function () {
         if (flushQueued) return;
@@ -460,7 +483,7 @@
         var result = nativeVal.apply(this, arguments);
         if (arguments.length) {
             this.each(function () {
-                if (this.nodeName === 'SELECT' && isEnhanced(this)) {
+                if (this.nodeName === 'SELECT' && isEnhanced(this) && !isSelectpickerBusy(this)) {
                     queueOnce(pendingRefresh, this);
                     queueFlush();
                 }

@@ -22,6 +22,7 @@ class CompanyCurrencyLedgerTest extends TestCase
             $t->id();
             $t->string('currency', 3)->default('EGP');
             $t->decimal('usd_amount', 14, 2)->default(0);
+            $t->string('adjustment_type')->default('discount');
             $t->timestamps();
         });
         Schema::create('invoice_payments', function (Blueprint $t) {
@@ -73,5 +74,27 @@ class CompanyCurrencyLedgerTest extends TestCase
         $totals = CompanyCurrencyLedger::invoiceTotals($invoice, fn () => 1200.0);
         $this->assertSame(0.0, $totals[InvoiceCurrency::EGP]);
         $this->assertSame(1200.0, $totals[InvoiceCurrency::USD]);
+    }
+
+    public function test_hybrid_usd_uses_live_booking_lines_when_usd_amount_stale(): void
+    {
+        $invoice = Invoice::create(['currency' => 'EGP', 'usd_amount' => 0]);
+        $invoice->setRelation('invoicePayments', collect());
+
+        $booking = new class {
+            public function foreignUsdTotal(): float
+            {
+                return 275.0;
+            }
+
+            public function loadMissing($relations): void
+            {
+            }
+        };
+        $invoice->setRelation('booking', $booking);
+
+        $totals = CompanyCurrencyLedger::invoiceTotals($invoice, fn () => 10000.0);
+        $this->assertSame(10000.0, $totals[InvoiceCurrency::EGP]);
+        $this->assertSame(275.0, $totals[InvoiceCurrency::USD]);
     }
 }

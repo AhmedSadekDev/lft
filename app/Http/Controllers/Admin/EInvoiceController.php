@@ -58,6 +58,7 @@ class EInvoiceController extends Controller
             $validated = $request->validate([
                 'format' => 'required|string|in:pdf,json_xml,excel,database,table',
                 'excel_type' => 'nullable|string|in:comprehensive,transactions,vat_sales,vat_purchases,form41,account_certificate',
+                'pdf_mode' => 'nullable|string|in:detailed,combined,with_images',
                 'invoice_ids' => 'nullable|array',
                 'invoice_ids.*' => 'integer',
                 'invoice_numbers' => 'nullable|string',
@@ -99,7 +100,11 @@ class EInvoiceController extends Controller
             }
 
             if ($format === 'pdf') {
-                $result = $this->exportService->exportLocalPdfZip($invoices, $filenameOptions);
+                $result = $this->exportService->exportLocalPdfZip(
+                    $invoices,
+                    $filenameOptions,
+                    $validated['pdf_mode'] ?? \App\Services\InvoicePdfBuilder::MODE_WITH_IMAGES
+                );
                 if (empty($result['path'])) {
                     return $this->exportError($request, implode(' | ', $result['errors'] ?: ['فشل تصدير PDF']));
                 }

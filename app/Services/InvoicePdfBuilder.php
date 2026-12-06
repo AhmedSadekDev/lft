@@ -18,6 +18,12 @@ use Mpdf\Mpdf;
  */
 class InvoicePdfBuilder
 {
+    public const MODE_DETAILED = 'detailed';
+
+    public const MODE_COMBINED = 'combined';
+
+    public const MODE_WITH_IMAGES = 'with_images';
+
     private const IMAGE_MAX_PX = 1600;
 
     private const PAGE_MAX_W_MM = 174;
@@ -26,12 +32,15 @@ class InvoicePdfBuilder
 
     /**
      * @param  array  $printData  Output of InvoicePrintBuilder::build()
+     * @param  string  $mode  detailed | combined | with_images
      * @return array{content: string, filename: string, images_count: int, images_skipped: int}
      */
-    public function build(Invoice $invoice, array $printData): array
+    public function build(Invoice $invoice, array $printData, string $mode = self::MODE_WITH_IMAGES): array
     {
         @ini_set('memory_limit', '1024M');
         @set_time_limit(300);
+
+        $mode = self::normalizeMode($mode);
 
         $invoice->loadMissing([
             'booking.company.privateCompany',
@@ -57,9 +66,11 @@ class InvoicePdfBuilder
             ];
         }
 
-        $attachments = $this->collectAttachments($printData);
+        $attachments = $mode === self::MODE_WITH_IMAGES
+            ? $this->collectAttachments($printData)
+            : [];
 
-        $html = View::make('admin.bookings.booking-invoices.pdf', [
+        $viewData = [
             'invoice' => $invoice,
             'booking' => $invoice->booking,
             'groups' => $groups,
@@ -70,7 +81,20 @@ class InvoicePdfBuilder
             'attachmentsSubtotal' => (float) ($groups['receipt']['total'] + $groups['additional']['total']),
             'hasAdditional' => count($groups['additional']['rows']) > 0,
             'imagesCount' => count($attachments),
-        ])->render();
+            'pdfMode' => $mode,
+        ];
+
+        if ($mode === self::MODE_COMBINED) {
+            $viewData['combinedRows'] = $this->buildRows(
+                $printData['combined_items'] ?? collect(),
+                'combined',
+                $currency
+            );
+            $viewData['combinedTotal'] = (float) ($printData['combined_total'] ?? 0);
+            $html = View::make('admin.bookings.booking-invoices.pdf-combined', $viewData)->render();
+        } else {
+            $html = View::make('admin.bookings.booking-invoices.pdf', $viewData)->render();
+        }
 
         $tempDir = storage_path('app/mpdf-tmp');
         File::ensureDirectoryExists($tempDir);
@@ -88,6 +112,9 @@ class InvoicePdfBuilder
             'margin_footer' => 6,
             'tempDir' => $tempDir,
         ]);
+        // RTL for Arabic text; layout tables in the blade force direction:ltr with
+        // visual cell order so mPDF column-mirroring cannot flip the paper.
+        $mpdf->SetDirectionality('rtl');
         $mpdf->SetTitle($this->buildFilename($invoice, false));
         $mpdf->showImageErrors = false;
         $mpdf->WriteHTML($html);
@@ -107,7 +134,7 @@ class InvoicePdfBuilder
 
             $caption = e($attachment['caption']);
             $number = e((string) $invoice->invoice_number);
-            $page = '<div style="border:1px solid #1E5A8C; border-radius:6px; padding:8px;">'
+            $page = '<div style="border:1px solid #1E5A8C; border-radius:6px; padding:8px; direction:rtl;">'
                 . '<div style="background-color:#ffffff; border:1px solid #1E5A8C; border-radius:6px; padding:6px 10px; margin-bottom:8px; color:#000000; font-weight:bold; font-size:10.5pt; text-align:center;">'
                 . 'مرفق ' . ($added + 1) . ' — ' . $caption
                 . ' &nbsp;|&nbsp; فاتورة <span dir="ltr">' . $number . '</span>'
@@ -118,7 +145,7 @@ class InvoicePdfBuilder
                 . '</div>';
 
             $mpdf->AddPage();
-            $mpdf->WriteHTML($page);
+            $mpdf->WriteHTML('<div dir="rtl">' . $page . '</div>');
             unset($mpdf->imageVars[$varName]);
             $added++;
         }
@@ -131,6 +158,17 @@ class InvoicePdfBuilder
             'images_count' => $added,
             'images_skipped' => $skipped,
         ];
+    }
+
+    public static function normalizeMode(?string $mode): string
+    {
+        $mode = strtolower(trim((string) $mode));
+
+        return match ($mode) {
+            self::MODE_DETAILED, 'detailed_invoice', 'i_rs' => self::MODE_DETAILED,
+            self::MODE_COMBINED, 'statement', 'account_statement' => self::MODE_COMBINED,
+            default => self::MODE_WITH_IMAGES,
+        };
     }
 
     /**
@@ -207,7 +245,7 @@ class InvoicePdfBuilder
                     'fields' => [
                         ['رقم الحاوية:', (string) ($item->container_no ?? ''), true],
                         ['مقاس ونوع:', (string) ($item->container?->full_name ?? ''), false],
-                        ['تاريخ:', (string) ($item->arrival_date ?? ''), false],
+                        ['تاريخ الخروج:', (string) ($item->resolveInvoiceExitDate() ?? ''), false],
                         ['خروج:', (string) ($item->departure?->title ?? 'N/A'), false],
                         ['وجهة:', (string) ($item->loading?->title ?? 'N/A'), false],
                         ['تعتيق:', (string) ($item->aging?->title ?? 'N/A'), false],

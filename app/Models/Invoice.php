@@ -53,6 +53,59 @@ class Invoice extends Model
         return InvoiceCurrency::isUsd($this->currency ?? InvoiceCurrency::EGP);
     }
 
+    /**
+     * USD receivable for hybrid EGP invoices.
+     * Prefer live booking USD lines so the statement stays correct even when
+     * invoices.usd_amount was never refreshed after receipts/containers changed.
+     * Pure USD invoices return 0 — their primary total already lives in the USD bucket.
+     */
+    public function resolveUsdReceivableAmount(): float
+    {
+        if ($this->isUsd()) {
+            return 0.0;
+        }
+
+        $booking = null;
+        if ($this->relationLoaded('booking')) {
+            $booking = $this->booking;
+        } elseif ($this->booking_id) {
+            $booking = $this->booking()
+                ->with(['bookingContainers', 'bookingServices', 'expenses'])
+                ->first();
+        }
+
+        if ($booking) {
+            $booking->loadMissing(['bookingContainers', 'bookingServices', 'expenses']);
+
+            return round((float) $booking->foreignUsdTotal(), 2);
+        }
+
+        return round((float) ($this->usd_amount ?? 0), 2);
+    }
+
+    /**
+     * Persist invoices.usd_amount from the booking's current USD lines.
+     */
+    public static function refreshUsdAmountForBooking(Booking $booking): void
+    {
+        $invoice = $booking->relationLoaded('invoice')
+            ? $booking->invoice
+            : $booking->invoice()->first();
+
+        if (! $invoice || $invoice->isUsd()) {
+            return;
+        }
+
+        $booking->loadMissing(['bookingContainers', 'bookingServices', 'expenses']);
+        $usd = round((float) $booking->foreignUsdTotal(), 2);
+
+        if (round((float) ($invoice->usd_amount ?? 0), 2) === $usd) {
+            return;
+        }
+
+        $invoice->forceFill(['usd_amount' => $usd])->save();
+    }
+
     public function currencySymbol(): string
     {
         return InvoiceCurrency::symbol($this->currency ?? InvoiceCurrency::EGP);

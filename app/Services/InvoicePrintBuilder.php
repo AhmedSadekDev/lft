@@ -185,7 +185,7 @@ class InvoicePrintBuilder
             'currency' => $invoiceCurrency,
             'currency_symbol' => InvoiceCurrency::symbol($invoiceCurrency),
             'usd_total' => $invoiceCurrency === InvoiceCurrency::EGP
-                ? round((float) ($invoice->usd_amount ?? $usdCombined), 2)
+                ? round((float) ($invoice->resolveUsdReceivableAmount() ?: $usdCombined), 2)
                 : 0.0,
             'tax' => $taxGroup,
             'receipt' => $receiptGroup,
@@ -213,7 +213,7 @@ class InvoicePrintBuilder
 
         $usd = 0.0;
         if (! InvoiceCurrency::isUsd($invoice->currency ?? null)) {
-            $usd = round((float) ($invoice->usd_amount ?? $print['usd_total'] ?? 0), 2);
+            $usd = round((float) ($invoice->resolveUsdReceivableAmount() ?: ($print['usd_total'] ?? 0)), 2);
         }
 
         return [

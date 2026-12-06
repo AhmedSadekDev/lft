@@ -228,6 +228,11 @@
         });
     }
 
+    function selectedPdfMode() {
+        var el = document.querySelector('input[name="pdf_mode"]:checked');
+        return (el && el.value) ? el.value : 'with_images';
+    }
+
     function collectOptions() {
         var filename = {};
         var excel = {};
@@ -239,7 +244,8 @@
         return {
             filename: filename,
             excel: excel,
-            use_all_filtered: !!(document.getElementById('downloadAllFiltered') || {}).checked
+            use_all_filtered: !!(document.getElementById('downloadAllFiltered') || {}).checked,
+            pdf_mode: selectedPdfMode()
         };
     }
 
@@ -262,6 +268,10 @@
             if (typeof prefs.use_all_filtered !== 'undefined') {
                 var all = document.getElementById('downloadAllFiltered');
                 if (all) all.checked = !!prefs.use_all_filtered;
+            }
+            if (prefs.pdf_mode) {
+                var modeInput = document.querySelector('input[name="pdf_mode"][value="' + prefs.pdf_mode + '"]');
+                if (modeInput) modeInput.checked = true;
             }
         } catch (e) {}
     }
@@ -349,6 +359,7 @@
         fd.append('_token', csrf);
         fd.append('format', format);
         if (excelType) fd.append('excel_type', excelType);
+        if (format === 'pdf') fd.append('pdf_mode', opts.pdf_mode || selectedPdfMode());
         fd.append('use_all_filtered', opts.use_all_filtered ? '1' : '0');
         appendBoolMap(fd, 'filename', opts.filename);
         appendBoolMap(fd, 'excel', opts.excel);
@@ -442,6 +453,9 @@
     });
 
     document.querySelectorAll('[data-opt]').forEach(function (el) {
+        el.addEventListener('change', savePrefs);
+    });
+    document.querySelectorAll('input[name="pdf_mode"]').forEach(function (el) {
         el.addEventListener('change', savePrefs);
     });
 

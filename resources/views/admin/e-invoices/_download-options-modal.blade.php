@@ -55,6 +55,21 @@
                                             </label>
                                             <div class="text-muted font-size-sm mt-2">PDF بحد أقصى 40 فاتورة لتجنّب ضغط السيرفر</div>
                                         </div>
+                                        <div class="e-inv-pdf-modes mt-3">
+                                            <div class="e-inv-pdf-modes__title">طريقة PDF</div>
+                                            <label class="e-inv-radio">
+                                                <input type="radio" name="pdf_mode" value="detailed">
+                                                <span>فاتورة مفصلة (I ثم R+S)</span>
+                                            </label>
+                                            <label class="e-inv-radio">
+                                                <input type="radio" name="pdf_mode" value="combined">
+                                                <span>كشف حساب (مجمّع)</span>
+                                            </label>
+                                            <label class="e-inv-radio">
+                                                <input type="radio" name="pdf_mode" value="with_images" checked>
+                                                <span>الفاتورة + كل الصور</span>
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -228,6 +243,17 @@
         border: 1px dashed var(--border, #cbd5e1); border-radius: 10px;
         padding: .85rem 1rem; background: var(--surface-secondary, #f8fafc);
     }
+    .e-inv-pdf-modes {
+        border: 1px solid var(--border, #cbd5e1); border-radius: 10px;
+        padding: .85rem 1rem; background: var(--surface, #fff);
+        display: flex; flex-direction: column; gap: .55rem;
+    }
+    .e-inv-pdf-modes__title { font-weight: 800; font-size: 13px; color: var(--text-primary, #111); margin-bottom: .15rem; }
+    .e-inv-radio {
+        display: flex; align-items: flex-start; gap: .55rem; margin: 0;
+        font-size: 13px; color: var(--text-primary, #111); cursor: pointer; line-height: 1.35;
+    }
+    .e-inv-radio input { margin-top: .2rem; flex: 0 0 auto; }
     .e-inv-textarea { border-radius: 12px; resize: vertical; min-height: 180px; }
     .e-inv-textarea--ltr {
         direction: ltr; text-align: left; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

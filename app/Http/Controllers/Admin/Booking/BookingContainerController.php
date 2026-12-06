@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Models\CitiesAndRegions;
 use App\Models\Factory;
 use App\Models\BookingContainer;
+use App\Models\Invoice;
 use App\Models\BookingContainerAgent;
 use App\Models\Container;
 use App\Models\DailyBookingContainer;
@@ -120,6 +121,8 @@ class BookingContainerController extends Controller
                 app(\App\Services\CompanyTransportationPriceResolver::class)->applyToContainer($op);
             }
 
+            Invoice::refreshUsdAmountForBooking($booking->fresh());
+
             // Commit the transaction
             DB::commit();
 
@@ -199,6 +202,8 @@ class BookingContainerController extends Controller
             if ((float) ($booking_container->price ?? 0) <= 0 && (float) ($booking_container->foreign_amount ?? 0) <= 0) {
                 app(\App\Services\CompanyTransportationPriceResolver::class)->applyToContainer($booking_container);
             }
+
+            Invoice::refreshUsdAmountForBooking($booking_container->booking()->first() ?? $booking_container->booking);
 
             DB::commit();
 

@@ -11,8 +11,8 @@
                 <span style="color: #212529; font-size: 10px;">{{ $booking_container->container->full_name ?? '' }}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 3px;">
-                <span style="font-weight: 700; color: #6c757d; font-size: 9px; min-width: 60px;">📅 تاريخ:</span>
-                <span style="color: #212529; font-size: 10px;">{{ $booking_container->arrival_date ?? '' }}</span>
+                <span style="font-weight: 700; color: #6c757d; font-size: 9px; min-width: 60px;">📅 تاريخ الخروج:</span>
+                <span style="color: #212529; font-size: 10px;">{{ $booking_container->resolveInvoiceExitDate() ?? '' }}</span>
             </div>
         </div>
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 2px;">

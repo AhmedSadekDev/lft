@@ -174,6 +174,33 @@ class BookingContainer extends Model
         return $this->hasMany(Note::class, "attached_id")->where("attached_type", 'App\Models\BookingContainer');
     }
 
+    /**
+     * تاريخ الخروج المعروض على الفاتورة:
+     * تاريخ بوليصة النقل أولاً، ثم تواريخ المراحل، وأخيراً موعد الوصول.
+     */
+    public function resolveInvoiceExitDate(): ?string
+    {
+        $this->loadMissing('delivery_policies');
+
+        $policyDate = $this->delivery_policies->sortByDesc('id')->first()?->date;
+        if (filled($policyDate)) {
+            return date('Y-m-d', strtotime((string) $policyDate));
+        }
+
+        foreach (['specification_completed_at', 'specification_approved_at', 'moved_to_loading_at'] as $column) {
+            $value = $this->getAttribute($column);
+            if (filled($value)) {
+                return date('Y-m-d', strtotime((string) $value));
+            }
+        }
+
+        if (filled($this->arrival_date)) {
+            return date('Y-m-d', strtotime((string) $this->arrival_date));
+        }
+
+        return null;
+    }
+
     public function departure()
     {
         return $this->belongsTo(CitiesAndRegions::class);

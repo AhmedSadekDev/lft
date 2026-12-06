@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\Receipt\StoreReceiptRequest;
 use App\Http\Requests\Admin\Receipt\UpdateReceiptRequest;
 use App\Models\Booking;
 use App\Models\BookingService;
+use App\Models\Invoice;
 use App\Models\Receipt;
 use App\Models\Service;
 use App\Models\ServiceCategory;
@@ -134,6 +135,8 @@ class ReceiptController extends Controller
                         }
                     }
 
+                    $this->refreshBookingInvoiceUsd((int) $data['booking_id']);
+
                     return;
                 }
 
@@ -141,6 +144,10 @@ class ReceiptController extends Controller
 
                 if ($receipt->payment_source === Receipt::PAYMENT_SOURCE_SUPPLIER && $receipt->supplier_id) {
                     $this->adjustSupplierBalance((int) $receipt->supplier_id, (float) $receipt->cost);
+                }
+
+                if (! empty($data['booking_id'])) {
+                    $this->refreshBookingInvoiceUsd((int) $data['booking_id']);
                 }
             });
         } catch (ValidationException $e) {
@@ -260,6 +267,11 @@ class ReceiptController extends Controller
                 } elseif ($hadLinkedService) {
                     $this->mirrorToBookingService($locked, $validated, $request->file('image'), $money);
                 }
+
+                $bookingId = (int) ($data['booking_id'] ?? $locked->booking_id ?? 0);
+                if ($bookingId > 0) {
+                    $this->refreshBookingInvoiceUsd($bookingId);
+                }
             });
         } catch (ValidationException $e) {
             throw $e;
@@ -279,6 +291,7 @@ class ReceiptController extends Controller
                 /** @var Receipt $locked */
                 $locked = Receipt::query()->lockForUpdate()->findOrFail($receipt->id);
                 $bookingServiceId = $locked->booking_service_id;
+                $bookingId = (int) ($locked->booking_id ?? 0);
 
                 if ($locked->payment_source === Receipt::PAYMENT_SOURCE_SUPPLIER && $locked->supplier_id) {
                     $this->adjustSupplierBalance((int) $locked->supplier_id, -((float) $locked->cost));
@@ -291,6 +304,10 @@ class ReceiptController extends Controller
                         ->where('id', $bookingServiceId)
                         ->whereIn('payment_type', ['supplier', 'vault', 'agent'])
                         ->delete();
+                }
+
+                if ($bookingId > 0) {
+                    $this->refreshBookingInvoiceUsd($bookingId);
                 }
             });
         } catch (\Throwable $e) {
@@ -407,5 +424,17 @@ class ReceiptController extends Controller
         $supplier = Supplier::query()->lockForUpdate()->findOrFail($supplierId);
         $supplier->balance = round((float) $supplier->balance + $delta, 2);
         $supplier->save();
+    }
+
+    private function refreshBookingInvoiceUsd(int $bookingId): void
+    {
+        if ($bookingId <= 0) {
+            return;
+        }
+
+        $booking = Booking::query()->find($bookingId);
+        if ($booking) {
+            Invoice::refreshUsdAmountForBooking($booking);
+        }
     }
 }
