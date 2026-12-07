@@ -68,7 +68,12 @@
                     <h5 class="font-weight-bold">ملخص التقرير</h5>
                     <p><strong>إجمالي المبالغ المستحقة:</strong>
                         <span class="text-danger font-weight-bold" style="font-size: 18px;">
-                            {{ number_format($totalDebts, 2) }} جنيه
+                            {{ number_format($totalDebts, 2) }} ج.م
+                        </span>
+                    </p>
+                    <p><strong>إجمالي المستحق بالدولار:</strong>
+                        <span class="text-danger font-weight-bold" style="font-size: 18px;">
+                            {{ number_format($totalDebtsUsd ?? 0, 2) }} $
                         </span>
                     </p>
                 </div>
@@ -77,7 +82,7 @@
             <!-- جدول الشركات المدينة -->
             <h5 class="font-weight-bold mt-4 mb-3">الشركات المدينة (التي عليها فلوس)</h5>
             <div class="table-responsive">
-                <table class="table table-bordered table-hover">
+                <table class="table table-bordered table-hover no-datatable">
                     <thead style="background: linear-gradient(135deg, #DC143C 0%, #B22222 100%); color: #fff;">
                         <tr class="text-center">
                             <th style="width: 5%;">#</th>

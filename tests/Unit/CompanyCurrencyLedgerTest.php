@@ -97,4 +97,48 @@ class CompanyCurrencyLedgerTest extends TestCase
         $this->assertSame(10000.0, $totals[InvoiceCurrency::EGP]);
         $this->assertSame(275.0, $totals[InvoiceCurrency::USD]);
     }
+
+    public function test_hybrid_usd_keeps_stored_amount_when_live_lines_empty(): void
+    {
+        $invoice = Invoice::create(['currency' => 'EGP', 'usd_amount' => 226]);
+        $invoice->setRelation('invoicePayments', collect());
+
+        $booking = new class {
+            public function foreignUsdTotal(): float
+            {
+                return 0.0;
+            }
+
+            public function loadMissing($relations): void
+            {
+            }
+        };
+        $invoice->setRelation('booking', $booking);
+
+        $totals = CompanyCurrencyLedger::invoiceTotals($invoice, fn () => 5000.0);
+        $this->assertSame(5000.0, $totals[InvoiceCurrency::EGP]);
+        $this->assertSame(226.0, $totals[InvoiceCurrency::USD]);
+    }
+
+    public function test_pure_usd_falls_back_to_booking_lines_when_primary_total_zero(): void
+    {
+        $invoice = Invoice::create(['currency' => 'USD', 'usd_amount' => 0]);
+        $invoice->setRelation('invoicePayments', collect());
+
+        $booking = new class {
+            public function foreignUsdTotal(): float
+            {
+                return 226.0;
+            }
+
+            public function loadMissing($relations): void
+            {
+            }
+        };
+        $invoice->setRelation('booking', $booking);
+
+        $totals = CompanyCurrencyLedger::invoiceTotals($invoice, fn () => 0.0);
+        $this->assertSame(0.0, $totals[InvoiceCurrency::EGP]);
+        $this->assertSame(226.0, $totals[InvoiceCurrency::USD]);
+    }
 }

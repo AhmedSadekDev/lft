@@ -105,7 +105,11 @@
     <div class="summary">
         <div class="summary-item">
             <span class="summary-label">إجمالي المبالغ المستحقة:</span>
-            <span class="summary-value">{{ number_format($totalDebts, 2) }} جنيه</span>
+            <span class="summary-value">{{ number_format($totalDebts, 2) }} ج.م</span>
+        </div>
+        <div class="summary-item">
+            <span class="summary-label">إجمالي المستحق بالدولار:</span>
+            <span class="summary-value">{{ number_format($totalDebtsUsd ?? 0, 2) }} $</span>
         </div>
     </div>
 
@@ -113,10 +117,11 @@
         <thead>
             <tr>
                 <th style="width: 5%;">#</th>
-                <th style="width: 35%;">اسم الشركة</th>
-                <th style="width: 25%;">البريد الإلكتروني</th>
-                <th style="width: 15%;">الهاتف</th>
-                <th style="width: 20%;">الرصيد المستحق</th>
+                <th style="width: 30%;">اسم الشركة</th>
+                <th style="width: 20%;">البريد الإلكتروني</th>
+                <th style="width: 12%;">الهاتف</th>
+                <th style="width: 16%;">مستحق ج.م</th>
+                <th style="width: 12%;">مستحق $</th>
             </tr>
         </thead>
         <tbody>
@@ -129,10 +134,13 @@
                     <td class="text-danger" style="font-weight: bold; font-size: 10px;">
                         {{ number_format($company['balance'], 2) }}
                     </td>
+                    <td class="text-danger" style="font-weight: bold; font-size: 10px;">
+                        {{ number_format($company['balance_usd'] ?? 0, 2) }}
+                    </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" style="text-align: center; padding: 20px;">
+                    <td colspan="6" style="text-align: center; padding: 20px;">
                         لا توجد شركات مدينة في هذا التاريخ
                     </td>
                 </tr>
@@ -142,6 +150,7 @@
                 <tr class="footer-row">
                     <td colspan="4" style="text-align: right; padding-right: 15px; font-size: 10px;">الإجمالي:</td>
                     <td class="footer-total">{{ number_format($totalDebts, 2) }}</td>
+                    <td class="footer-total">{{ number_format($totalDebtsUsd ?? 0, 2) }}</td>
                 </tr>
             @endif
         </tbody>

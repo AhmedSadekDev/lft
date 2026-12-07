@@ -55,8 +55,8 @@ class Invoice extends Model
 
     /**
      * USD receivable for hybrid EGP invoices.
-     * Prefer live booking USD lines so the statement stays correct even when
-     * invoices.usd_amount was never refreshed after receipts/containers changed.
+     * Use the greater of live booking USD lines and stored invoices.usd_amount
+     * so stale-zero lines don't wipe a correct snapshot (and vice versa).
      * Pure USD invoices return 0 — their primary total already lives in the USD bucket.
      */
     public function resolveUsdReceivableAmount(): float
@@ -65,22 +65,49 @@ class Invoice extends Model
             return 0.0;
         }
 
-        $booking = null;
+        $stored = round((float) ($this->usd_amount ?? 0), 2);
+        $booking = $this->resolveBookingForUsd();
+
+        if (! $booking) {
+            return $stored;
+        }
+
+        $live = round((float) $booking->foreignUsdTotal(), 2);
+
+        return max($live, $stored);
+    }
+
+    /**
+     * Primary USD ledger amount for a pure-USD invoice when stored totals are empty.
+     */
+    public function resolvePureUsdFallbackAmount(): float
+    {
+        if (! $this->isUsd()) {
+            return 0.0;
+        }
+
+        $booking = $this->resolveBookingForUsd();
+
+        return $booking ? round((float) $booking->foreignUsdTotal(), 2) : 0.0;
+    }
+
+    private function resolveBookingForUsd(): ?object
+    {
         if ($this->relationLoaded('booking')) {
             $booking = $this->booking;
         } elseif ($this->booking_id) {
             $booking = $this->booking()
                 ->with(['bookingContainers', 'bookingServices', 'expenses'])
                 ->first();
+        } else {
+            $booking = null;
         }
 
-        if ($booking) {
+        if ($booking && method_exists($booking, 'loadMissing')) {
             $booking->loadMissing(['bookingContainers', 'bookingServices', 'expenses']);
-
-            return round((float) $booking->foreignUsdTotal(), 2);
         }
 
-        return round((float) ($this->usd_amount ?? 0), 2);
+        return $booking;
     }
 
     /**

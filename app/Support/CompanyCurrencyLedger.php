@@ -57,7 +57,11 @@ final class CompanyCurrencyLedger
         $primary = (float) $egpTotalCalculator($invoice);
 
         if (InvoiceCurrency::isUsd($invoice->currency ?? null)) {
-            $buckets[InvoiceCurrency::USD] = $primary;
+            $usd = round($primary, 2);
+            if ($usd <= 0 && method_exists($invoice, 'resolvePureUsdFallbackAmount')) {
+                $usd = round((float) $invoice->resolvePureUsdFallbackAmount(), 2);
+            }
+            $buckets[InvoiceCurrency::USD] = $usd;
         } else {
             $buckets[InvoiceCurrency::EGP] = $primary;
             $buckets[InvoiceCurrency::USD] = method_exists($invoice, 'resolveUsdReceivableAmount')

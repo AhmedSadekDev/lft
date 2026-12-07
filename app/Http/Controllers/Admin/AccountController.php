@@ -3008,7 +3008,17 @@ class AccountController extends Controller
             }
         }
 
-        $companiesWithDebts = $companiesWithDebts->sortByDesc('balance')->values();
+        $companiesWithDebts = $companiesWithDebts
+            ->sort(function ($a, $b) {
+                $usdA = (float) ($a['balance_usd'] ?? 0);
+                $usdB = (float) ($b['balance_usd'] ?? 0);
+                if (($usdA > 0) !== ($usdB > 0)) {
+                    return $usdA > 0 ? -1 : 1;
+                }
+
+                return ((float) $b['balance']) <=> ((float) $a['balance']);
+            })
+            ->values();
 
         return [
             'companiesWithDebts' => $companiesWithDebts,
