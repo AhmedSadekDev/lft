@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\Desktop\Orders;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Desktop\OrderResource;
 use App\Models\Booking;
-use App\Models\Invoice;
 use App\Models\CompanyFatoorah;
+use App\Services\DesktopEtaInvoiceBuilder;
 use App\Services\EInvoiceService;
+use App\Services\ReeferOrderService;
+use App\Support\EtaInvoiceType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -45,7 +47,19 @@ class OrderController extends Controller
         ]);
 
         try {
-            $bookings = Booking::query()->with(['company', 'factory', 'invoice']);
+            $bookings = Booking::query()->with([
+                'company',
+                'factory',
+                'invoice',
+                'bookingContainers.departure',
+                'bookingContainers.loading',
+                'bookingContainers.delivery_policies.driver',
+                'bookingContainers.delivery_policies.car',
+            ]);
+
+            if (ReeferOrderService::detailsTableReady()) {
+                $bookings->with('bookingContainers.reeferDetail');
+            }
 
             if ($request->filled('search')) {
                 $search = $request->search;
@@ -95,6 +109,7 @@ class OrderController extends Controller
         $this->logEta('invoices.start', [
             'company_id' => $request->company_id,
             'order_ids_raw' => $request->order_ids,
+            'invoice_type' => $request->invoice_type,
             'request' => $request->except(['password']),
         ]);
 
@@ -109,11 +124,26 @@ class OrderController extends Controller
                 return $this->returnError(404, 'الشركة غير موجودة');
             }
 
+            $invoiceType = (string) $request->input('invoice_type', '');
+            if (! EtaInvoiceType::isValid($invoiceType)) {
+                $this->logEta('invoices.invalid_invoice_type', [
+                    'invoice_type' => $invoiceType,
+                ], 'warning');
+
+                return $this->returnError(400, 'اختر نوع الفاتورة الإلكترونية (محلي / صادر / ترانزيت).');
+            }
+
+            $itemCode = $company->itemCodeForType($invoiceType);
+            if ($itemCode === '') {
+                return $this->returnError(400, 'كود الصنف لهذا النوع غير مضبوط على شركة التوقيع.');
+            }
+
             $this->logEta('invoices.company_loaded', [
                 'company_id' => $company->id,
-                'company_name' => $company->company_name,
+                'company_name' => $company->displayName(),
                 'issuer_id' => $company->issuer_id,
-                'itemCode' => $company->itemCode,
+                'invoice_type' => $invoiceType,
+                'itemCode' => $itemCode,
                 'taxpayerActivityCode' => $company->taxpayerActivityCode,
             ]);
 
@@ -138,138 +168,43 @@ class OrderController extends Controller
             $dateTime->setTimezone(new \DateTimeZone('UTC'));
             $formattedDateTime = $dateTime->format('Y-m-d\TH:i:s\Z');
 
+            $builder = app(DesktopEtaInvoiceBuilder::class);
             $invoiceOrders = [];
 
             foreach ($ids as $id) {
-                $this->logEta('invoices.building_order', ['booking_id' => $id]);
+                $this->logEta('invoices.building_order', [
+                    'booking_id' => $id,
+                    'invoice_type' => $invoiceType,
+                ]);
 
-                $book = Booking::with(['bookingContainers.branch.factory', 'company'])->findOrFail($id);
-                $invoice = Invoice::where('booking_id', $id)->first();
-                $invoiceLines = [];
+                $book = Booking::with([
+                    'bookingContainers.branch.factory',
+                    'company',
+                    'factory',
+                    'invoice',
+                    'bookingServices.service.serviceCategory',
+                ])->findOrFail($id);
 
-                foreach ($book->bookingContainers as $container) {
-                    $invoiceLines[] = [
-                        'description' => $container->branch?->factory->name ?? 'N/A',
-                        'itemType' => 'EGS',
-                        'itemCode' => $company->itemCode,
-                        'unitType' => 'KGM',
-                        'quantity' => 1,
-                        'internalCode' => 'IC0',
-                        'salesTotal' => $container->price ?? 0,
-                        'total' => $container->price ?? 0,
-                        'valueDifference' => 0.0,
-                        'totalTaxableFees' => 0,
-                        'netTotal' => $container->price ?? 0,
-                        'itemsDiscount' => 0,
-                        'unitValue' => [
-                            'currencySold' => 'EGP',
-                            'amountEGP' => $container->price ?? 0,
-                        ],
-                        'discount' => [
-                            'rate' => 0,
-                            'amount' => 0,
-                        ],
-                        'taxableItems' => [
-                            [
-                                'taxType' => 'T4',
-                                'amount' => 0,
-                                'subType' => 'W014',
-                                'rate' => 0,
-                            ],
-                        ],
-                    ];
-                }
-
-                $totalAmount = $book->bookingContainers->sum('price');
-
-                $invoiceData = [
-                    'issuer' => [
-                        'address' => [
-                            'branchID' => '0',
-                            'country' => 'EG',
-                            'regionCity' => 'Cairo',
-                            'postalCode' => '',
-                            'buildingNumber' => '0',
-                            'street' => '123rd Street',
-                            'governate' => 'GOVERNATE',
-                        ],
-                        'type' => 'B',
-                        'id' => $company->issuer_id,
-                        'name' => $company->company_name,
-                    ],
-                    'receiver' => [
-                        'address' => [
-                            'country' => 'EG',
-                            'regionCity' => 'CAIRO',
-                            'postalCode' => '11435',
-                            'buildingNumber' => '0',
-                            'street' => 'Autostrad Road Abc',
-                            'governate' => 'GOVERNATE',
-                        ],
-                        'type' => 'B',
-                        'id' => (string) $book->company->tax_no,
-                        'name' => $book->company->name,
-                    ],
-                    'documentType' => 'I',
-                    'documentTypeVersion' => '1.0',
-                    'dateTimeIssued' => $formattedDateTime,
-                    'taxpayerActivityCode' => $company->taxpayerActivityCode,
-                    'internalID' => $invoice?->invoice_number ?? $book->booking_number,
-                    'purchaseOrderReference' => '',
-                    'salesOrderReference' => '',
-                    'payment' => [
-                        'bankName' => '',
-                        'bankAddress' => '',
-                        'bankAccountNo' => '',
-                        'bankAccountIBAN' => '',
-                        'swiftCode' => '',
-                        'terms' => '',
-                    ],
-                    'delivery' => [
-                        'approach' => '',
-                        'packaging' => '',
-                        'dateValidity' => '',
-                        'exportPort' => '',
-                        'countryOfOrigin' => 'EG',
-                        'grossWeight' => 0,
-                        'netWeight' => 0,
-                        'terms' => '',
-                    ],
-                    'invoiceLines' => $invoiceLines,
-                    'totalSalesAmount' => $totalAmount,
-                    'totalDiscountAmount' => 0,
-                    'netAmount' => $totalAmount,
-                    'taxTotals' => [
-                        [
-                            'taxType' => 'T1',
-                            'amount' => 0,
-                        ],
-                    ],
-                    'extraDiscountAmount' => 0,
-                    'totalItemsDiscountAmount' => 0,
-                    'totalAmount' => $totalAmount,
-                ];
-
-                $invoiceOrders[] = [
-                    'invoiceData' => $invoiceData,
-                    'reference_id' => $book->id,
-                ];
+                $built = $builder->build($book, $company, $invoiceType, $formattedDateTime);
+                $invoiceOrders[] = $built;
 
                 $this->logEta('invoices.order_built', [
                     'booking_id' => $book->id,
                     'booking_number' => $book->booking_number,
-                    'invoice_number' => $invoice?->invoice_number,
-                    'company_tax_no' => $book->company->tax_no,
-                    'company_name' => $book->company->name,
-                    'containers_count' => $book->bookingContainers->count(),
-                    'total_amount' => $totalAmount,
-                    'internalID' => $invoiceData['internalID'],
+                    'invoice_type' => $invoiceType,
+                    'item_code' => $itemCode,
+                    'company_tax_no' => $book->company?->tax_no,
+                    'company_name' => $book->company?->name,
+                    'lines_count' => count($built['invoiceData']['invoiceLines'] ?? []),
+                    'total_amount' => $built['invoiceData']['totalAmount'] ?? null,
+                    'internalID' => $built['invoiceData']['internalID'] ?? null,
                     'dateTimeIssued' => $formattedDateTime,
                 ]);
             }
 
             $this->logEta('invoices.success', [
                 'company_id' => $request->company_id,
+                'invoice_type' => $invoiceType,
                 'orders_count' => count($invoiceOrders),
                 'reference_ids' => collect($invoiceOrders)->pluck('reference_id')->all(),
             ]);
@@ -277,6 +212,7 @@ class OrderController extends Controller
             return $this->returnData('data', [
                 'invoiceOrders' => $invoiceOrders,
                 'company_id' => $request->company_id,
+                'invoice_type' => $invoiceType,
             ], 'تم استرجاع الداتا');
         } catch (Throwable $e) {
             $this->logEta('invoices.error', [
@@ -286,6 +222,7 @@ class OrderController extends Controller
                 'trace' => $e->getTraceAsString(),
                 'company_id' => $request->company_id,
                 'order_ids_raw' => $request->order_ids,
+                'invoice_type' => $request->invoice_type,
             ], 'error');
 
             throw $e;
@@ -349,6 +286,33 @@ class OrderController extends Controller
                 return $this->returnError(400, 'لا توجد فواتير للإرسال');
             }
 
+            $accessToken = $this->eInvoiceService->getAccessToken(
+                $company->ETA_CLIENT_ID,
+                $company->ETA_CLIENT_SECRET
+            );
+
+            if (! $accessToken) {
+                $this->logEta('submit.access_token_failed', [
+                    'company_id' => $company->id,
+                ], 'error');
+
+                foreach ($invoicesToProcess as $invoiceItem) {
+                    $referenceId = $invoiceItem['reference_id'] ?? null;
+                    if ($referenceId) {
+                        Booking::where('id', $referenceId)->update([
+                            'invoice_status' => 'Failed',
+                            'invoice_errors' => 'فشل في الحصول على Access Token',
+                        ]);
+                    }
+                }
+
+                return $this->returnError(500, 'فشل في الحصول على Access Token');
+            }
+
+            $results = [];
+            $validCount = 0;
+            $failedCount = 0;
+
             foreach ($invoicesToProcess as $index => $invoiceItem) {
                 $referenceId = $invoiceItem['reference_id'] ?? null;
                 $invoicePayload = $invoiceItem['invoiceData'] ?? $invoiceItem;
@@ -356,7 +320,7 @@ class OrderController extends Controller
                 $this->logEta('submit.processing_invoice', [
                     'index' => $index,
                     'reference_id' => $referenceId,
-                    'internalID' => $invoicePayload['internalID'] ?? null,
+                    'internalID' => is_array($invoicePayload) ? ($invoicePayload['internalID'] ?? null) : null,
                     'payload_keys' => is_array($invoicePayload) ? array_keys($invoicePayload) : null,
                 ]);
 
@@ -366,36 +330,18 @@ class OrderController extends Controller
                         'invoiceItem' => $invoiceItem,
                     ], 'warning');
 
+                    $results[] = [
+                        'reference_id' => null,
+                        'status' => 'Failed',
+                        'message' => 'معرف الطلب مفقود',
+                    ];
+                    $failedCount++;
                     continue;
                 }
 
-                $accessToken = $this->eInvoiceService->getAccessToken(
-                    $company->ETA_CLIENT_ID,
-                    $company->ETA_CLIENT_SECRET
-                );
-
-                if (! $accessToken) {
-                    $this->logEta('submit.access_token_failed', [
-                        'reference_id' => $referenceId,
-                        'company_id' => $company->id,
-                    ], 'error');
-
-                    Booking::where('id', $referenceId)->update([
-                        'invoice_status' => 'Failed',
-                        'invoice_errors' => 'فشل في الحصول على Access Token',
-                    ]);
-
-                    return $this->returnError(500, 'فشل في الحصول على Access Token');
-                }
-
-                $this->logEta('submit.access_token_ok', [
-                    'reference_id' => $referenceId,
-                    'token_length' => strlen($accessToken),
-                ]);
-
                 $this->logEta('submit.calling_eta_submit', [
                     'reference_id' => $referenceId,
-                    'internalID' => $invoicePayload['internalID'] ?? null,
+                    'internalID' => is_array($invoicePayload) ? ($invoicePayload['internalID'] ?? null) : null,
                     'invoice_payload' => $invoicePayload,
                 ]);
 
@@ -420,7 +366,13 @@ class OrderController extends Controller
                         'invoice_errors' => $errorMessage,
                     ]);
 
-                    return $this->returnError(400, $errorMessage);
+                    $results[] = [
+                        'reference_id' => $referenceId,
+                        'status' => 'Failed',
+                        'message' => $errorMessage,
+                    ];
+                    $failedCount++;
+                    continue;
                 }
 
                 if (isset($response['data']['submissionId'], $response['data']['acceptedDocuments'][0]['uuid'])) {
@@ -456,8 +408,9 @@ class OrderController extends Controller
                             'submission_id' => $submissionId,
                             'invoice_uuid' => $uuid,
                             'invoice_status' => 'Valid',
+                            'invoice_errors' => null,
                             'signature_date' => now(),
-                            'signature_company' => $company->name,
+                            'signature_company' => $company->displayName(),
                             'signature_company_id' => $company->id,
                             'is_submitted' => 1,
                         ]);
@@ -468,10 +421,15 @@ class OrderController extends Controller
                             'submission_id' => $submissionId,
                         ]);
 
-                        return response()->json([
-                            'status' => true,
-                            'message' => 'تم توقيع الفواتير بنجاح',
-                        ]);
+                        $results[] = [
+                            'reference_id' => $referenceId,
+                            'status' => 'Valid',
+                            'uuid' => $uuid,
+                            'submission_id' => $submissionId,
+                            'message' => 'تم القبول',
+                        ];
+                        $validCount++;
+                        continue;
                     }
 
                     $reasons = $this->formatEtaValidationErrors(
@@ -493,7 +451,15 @@ class OrderController extends Controller
                         'validationResults' => $invoiceDetails['data']['validationResults'] ?? null,
                     ], 'warning');
 
-                    return $this->returnError(400, $reasons);
+                    $results[] = [
+                        'reference_id' => $referenceId,
+                        'status' => 'Invalid',
+                        'uuid' => $uuid,
+                        'submission_id' => $submissionId,
+                        'message' => $reasons,
+                    ];
+                    $failedCount++;
+                    continue;
                 }
 
                 $unexpectedError = 'استجابة غير متوقعة من ETA: ' . json_encode($response);
@@ -508,17 +474,34 @@ class OrderController extends Controller
                     'response' => $response,
                 ], 'error');
 
-                return $this->returnError(500, 'استجابة غير متوقعة من ETA');
+                $results[] = [
+                    'reference_id' => $referenceId,
+                    'status' => 'Failed',
+                    'message' => 'استجابة غير متوقعة من ETA',
+                ];
+                $failedCount++;
             }
 
-            $this->logEta('submit.completed_background', [
+            $message = $failedCount === 0
+                ? "تم إرسال وتوقيع {$validCount} فاتورة بنجاح."
+                : "انتهى الإرسال: {$validCount} ناجحة و {$failedCount} غير ناجحة.";
+
+            $this->logEta('submit.batch_completed', [
                 'company_id' => $company->id,
+                'valid_count' => $validCount,
+                'failed_count' => $failedCount,
+                'results' => $results,
             ]);
 
             return response()->json([
-                'status' => true,
-                'message' => 'تم إرسال الفواتير، وجاري معالجتها في الخلفية.',
-            ]);
+                'status' => $validCount > 0,
+                'message' => $message,
+                'data' => [
+                    'results' => $results,
+                    'valid_count' => $validCount,
+                    'failed_count' => $failedCount,
+                ],
+            ], $validCount > 0 ? 200 : 400);
         } catch (Throwable $e) {
             $this->logEta('submit.error', [
                 'message' => $e->getMessage(),

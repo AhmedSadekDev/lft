@@ -227,6 +227,7 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
 |---|---|
 | `company_id` | معرّف `company_fatoorahs` |
 | `order_ids` | **نص JSON** لمصفوفة معرّفات حجوزات، مثل `"[10,11]"` وليس مصفوفة form عادية |
+| `invoice_type` | إلزامي: `local_vat` أو `export_no_vat` أو `transit_no_vat` — يحدد كود الصنف والضريبة |
 
 **نجاح `200`**
 
@@ -237,6 +238,7 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
   "message": "تم استرجاع الداتا",
   "data": {
     "company_id": 1,
+    "invoice_type": "local_vat",
     "invoiceOrders": [
       {
         "reference_id": 10,
@@ -260,7 +262,7 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
 }
 ```
 
-كل سطر فاتورة يُبنى من حاوية: الوصف = اسم المصنع، `itemType=EGS`، `unitType=KGM`، الكمية `1`، السعر من `booking_containers.price`. المجموع = مجموع أسعار الحاويات. التوقيت يُحسب بتوقيت القاهرة ثم يُحوَّل إلى UTC.
+البنود تُبنى من الحاويات + خدمات/مصاريف ظاهرة في الفاتورة (تخليص ومصاريف أخرى). كود الصنف من حقول الشركة حسب `invoice_type`. `local_vat` يطبق T1 @ 14%. التوقيت يُحسب بتوقيت القاهرة ثم يُحوَّل إلى UTC.
 
 **أخطاء**
 
@@ -286,41 +288,35 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
 | `company_id` | شركة الفاتورة الإلكترونية |
 | `invoiceOrders` | **نص JSON**. يقبل أحد الأشكال بعد `normalizeInvoicePayload`: مصفوفة `{invoiceData, reference_id}`، أو كائن واحد بنفس المفتاحين، أو الشكل القديم حيث العنصر الأول يحتوي `invoiceData` |
 
-**تدفق كل فاتورة**
+**تدفق الدفعة**
 
-1. جلب Access Token من `EInvoiceService` ببيانات الشركة.
-2. `submitInvoice`.
-3. عند القبول: انتظار 10 ثوانٍ ثم `getInvoiceDetails`.
-4. `Valid`: تحديث الحجز (`submission_id`, `invoice_uuid`, `invoice_status=Valid`, `signature_*`, `is_submitted=1`) ثم **رجوع فوري** من أول فاتورة ناجحة (الحلقة لا تكمل الباقي).
-5. غير ذلك: حفظ `Failed` / `Invalid` و`invoice_errors` ثم `returnError`.
-
-**نجاح عند Valid** — JSON مباشر، **بدون** `errNum` وبدون `data`:
+1. جلب Access Token مرة واحدة من `EInvoiceService` ببيانات الشركة.
+2. لكل فاتورة: `submitInvoice` → انتظار 10 ثوانٍ → `getInvoiceDetails`.
+3. `Valid`: تحديث الحجز (`submission_id`, `invoice_uuid`, `invoice_status=Valid`, `signature_*`, `is_submitted=1`) والمتابعة لباقي الفواتير.
+4. غير ذلك: حفظ `Failed` / `Invalid` و`invoice_errors` والمتابعة.
+5. الرد النهائي ملخص الدفعة (`results`, `valid_count`, `failed_count`). نجاح جزئي مسموح (`status: true` إذا نجحت فاتورة واحدة على الأقل).
 
 ```json
 {
   "status": true,
-  "message": "تم توقيع الفواتير بنجاح"
+  "message": "انتهى الإرسال: 2 ناجحة و 1 غير ناجحة.",
+  "data": {
+    "valid_count": 2,
+    "failed_count": 1,
+    "results": [
+      { "reference_id": 10, "status": "Valid", "uuid": "...", "message": "تم القبول" }
+    ]
+  }
 }
 ```
 
-**نجاح إذا انتهت الحلقة بلا رجوع داخلي** (مثلاً عناصر بلا `reference_id` تم تخطيها):
-
-```json
-{
-  "status": true,
-  "message": "تم إرسال الفواتير، وجاري معالجتها في الخلفية."
-}
-```
-
-المعالجة ليست في طابور خلفية؛ الرد نص فقط.
-
-**أخطاء `returnError`**
+**أخطاء `returnError` / فشل كلي**
 
 | HTTP | متى |
 |---|---|
 | `404` | الشركة غير موجودة |
-| `400` | JSON غير صالح، أو لا فواتير بعد التوحيد، أو ETA رفض الإرسال، أو الفاتورة ليست `Valid` |
-| `500` | فشل Access Token، أو شكل رد ETA غير متوقع |
+| `400` | JSON غير صالح، أو لا فواتير بعد التوحيد، أو كل الفواتير فشلت |
+| `500` | فشل Access Token |
 
 ---
 
@@ -378,18 +374,23 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
     "compaines": [
       {
         "id": 1,
-        "name": null,
+        "name": "اسم الشركة",
         "ETA_CLIENT_ID": "...",
         "ETA_CLIENT_SECRET": "...",
         "pn": null,
-        "sn": null
+        "sn": null,
+        "invoice_types": [
+          { "key": "local_vat", "label": "نقل محلي (قيمة مضافة)", "has_vat": true, "item_code": "..." },
+          { "key": "export_no_vat", "label": "نقل صادر بدون قيمة مضافة", "has_vat": false, "item_code": "..." },
+          { "key": "transit_no_vat", "label": "نقل ترانزيت بدون قيمة مضافة", "has_vat": false, "item_code": "..." }
+        ]
       }
     ]
   }
 }
 ```
 
-`CompanyResource` يقرأ `name` و`pn` و`sn`. موديل `CompanyFatoorah` في بقية المسارات يستخدم `company_name`. إذا العمود في الجدول `company_name` فحقل `name` في الرد يكون `null`. الرد يتضمن أسرار العميل (`ETA_CLIENT_SECRET`) كما هي في المورد.
+`CompanyResource` يعرض `company_name` عبر `displayName()` ويُرجع أنواع الفاتورة الثلاثة مع أكوادها. الرد يتضمن أسرار العميل (`ETA_CLIENT_SECRET`) كما هي في المورد.
 
 ---
 
@@ -412,5 +413,7 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
 - مسارات النجاح ليست كلها بنفس المفاتيح: بعضها `errNum: "0000"` وبعضها بلا `errNum`.
 - `returnError` يكرر كود HTTP داخل `errNum`.
 - `order_ids` و`invoiceOrders` نصوص JSON، ليست حقول مصفوفة.
-- `submitInvoices` يتوقف عند أول فاتورة `Valid` ولا يرسل الباقي في نفس الطلب.
+- `orders/invoices` يتطلب `invoice_type`.
+- `submitInvoices` يعالج كل الفواتير في الطلب ويرجع ملخص دفعة.
+- طلبات البرادات تتضمن `reefer_details` في `orders/all`.
 - السجلات تُكتب على قناة `desktop_eta`.
