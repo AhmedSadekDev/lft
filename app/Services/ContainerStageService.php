@@ -462,6 +462,8 @@ class ContainerStageService
         })->where(fn ($q) => $q->where($flag, 0)->orWhereNull($flag))->whereDoesntHave('stages', function ($q) use ($type) {
             $q->where('type_id', $type)->whereNotNull('receipts_closed_at');
         });
+        // Clearance (and other dashboard-only paths) never appear in the agent app.
+        $query->whereHas('booking', fn ($booking) => ShipmentWorkflow::constrainMobileBookings($booking));
         if ($type === 1) {
             $query->where('superagent_specification_approved', 1)->where('is_in_loading', 1);
         } elseif ($type === 2) {

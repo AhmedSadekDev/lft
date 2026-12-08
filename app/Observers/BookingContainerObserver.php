@@ -19,7 +19,10 @@ class BookingContainerObserver
      */
     public function created(BookingContainer $bookingContainer)
     {
-        //
+        $booking = $bookingContainer->booking;
+        if ($booking) {
+            \App\Services\ShipmentWorkflow::markClearanceReadyForInvoice($booking);
+        }
     }
 
     /**

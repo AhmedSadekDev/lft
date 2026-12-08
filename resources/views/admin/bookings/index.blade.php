@@ -294,13 +294,21 @@
                 'invoiced'  => ['label' => 'فواتير منتهية', 'icon' => 'fas fa-file-invoice-dollar', 'count' => $stageCounts['invoiced'] ?? 0],
             ];
             // مراحل المسارات الأخرى بعد الأساسية؛ الشريط يتمرر أفقيًا.
+            // Path stage tabs from workflow (clearance is dashboard-only — no app stage tab).
             $pathTabIcons = [
-                'stuffing' => 'fas fa-boxes', 'clearance' => 'fas fa-stamp',
+                'stuffing' => 'fas fa-boxes',
                 'inbound_release' => 'fas fa-sign-out-alt', 'inbound_empty_return' => 'fas fa-undo',
                 'reefer_loading' => 'fas fa-snowflake', 'reefer_unloading' => 'fas fa-temperature-low',
             ];
-            foreach ($pathTabIcons as $pathTab => $icon) {
-                $tabItems[$pathTab] = ['label' => \App\Services\ShipmentWorkflow::LABELS[$pathTab], 'icon' => $icon, 'count' => $stageCounts[$pathTab] ?? 0];
+            foreach (\App\Services\ShipmentWorkflow::tabs() as $pathTab => $meta) {
+                if ($pathTab === 'specification' || $pathTab === 'waiting' || ! isset($pathTabIcons[$pathTab])) {
+                    continue;
+                }
+                $tabItems[$pathTab] = [
+                    'label' => \App\Services\ShipmentWorkflow::LABELS[$pathTab],
+                    'icon' => $pathTabIcons[$pathTab],
+                    'count' => $stageCounts[$pathTab] ?? 0,
+                ];
             }
         @endphp
         <div class="stage-tabs-wrapper">

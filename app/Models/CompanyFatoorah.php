@@ -40,11 +40,17 @@ class CompanyFatoorah extends Model
         $types = [];
 
         foreach (EtaInvoiceType::definitions() as $definition) {
+            $itemCode = $this->itemCodeForType($definition['key']);
+            if ($itemCode === '') {
+                continue;
+            }
+
             $types[] = [
                 'key' => $definition['key'],
                 'label' => $definition['label'],
                 'has_vat' => $definition['has_vat'],
-                'item_code' => $this->itemCodeForType($definition['key']),
+                'item_code' => $itemCode,
+                'company_id' => $this->id,
             ];
         }
 

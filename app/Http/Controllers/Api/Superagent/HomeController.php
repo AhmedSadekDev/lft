@@ -39,6 +39,7 @@ class HomeController extends Controller
             $data['active_yards'] = YardResource::collection($activeYards);
 
             $shippingAgentIds = Booking::withoutInvoice()
+                ->tap(fn ($q) => \App\Services\ShipmentWorkflow::constrainMobileBookings($q))
                 ->whereHas('shippingAgent', function ($q) {
                     $q->whereHas('bookingContainers', function ($qc) {
                         $qc->whereIn('status', [0, 1]);

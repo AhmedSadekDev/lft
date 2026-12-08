@@ -121,6 +121,9 @@ class BookingContainerController extends Controller
                 app(\App\Services\CompanyTransportationPriceResolver::class)->applyToContainer($op);
             }
 
+            // Clearance: dashboard-only — skip app stages and wait for invoice.
+            \App\Services\ShipmentWorkflow::markClearanceReadyForInvoice($booking->fresh());
+
             Invoice::refreshUsdAmountForBooking($booking->fresh());
 
             // Commit the transaction

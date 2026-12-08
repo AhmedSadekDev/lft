@@ -505,8 +505,18 @@ class Booking extends Model
                     $this->filterPathStage($query, [ShipmentWorkflow::EXPORT], 2);
                     break;
 
-                case 'stuffing':
                 case 'clearance':
+                    // Clearance is dashboard-only now: treat old tab links as «بانتظار الفاتورة».
+                    ShipmentWorkflow::constrainBookings($query, [ShipmentWorkflow::CLEARANCE]);
+                    $query->where(function ($sub) {
+                        $sub->whereDoesntHave('invoice')
+                            ->whereHas('bookingContainers', function ($qc) {
+                                $qc->where('superagent_unloading_approved', 1);
+                            });
+                    });
+                    break;
+
+                case 'stuffing':
                 case 'inbound_release':
                 case 'inbound_empty_return':
                 case 'reefer_loading':
@@ -558,6 +568,18 @@ class Booking extends Model
             ];
         }
 
+        $workflow = ShipmentWorkflow::of($this);
+
+        // Clearance is dashboard-only: after create it waits for invoice (no app stages).
+        if (ShipmentWorkflow::isDashboardOnly($workflow)) {
+            return [
+                'key'   => 'invoiced',
+                'label' => 'بانتظار الفاتورة',
+                'badge' => 'badge-warning text-dark',
+                'icon'  => 'fas fa-file-invoice',
+            ];
+        }
+
         if ($containers->isEmpty()) {
             return [
                 'key'   => 'assigned',
@@ -567,7 +589,7 @@ class Booking extends Model
             ];
         }
 
-        // Ops finished (incl. short paths like clearance that auto-close unused slots)
+        // Ops finished (incl. short paths that auto-close unused slots)
         // but no invoice yet — do not label as "فواتير منتهية".
         if ($containers->every(fn ($c) => (int) $c->superagent_unloading_approved === 1)) {
             return [
@@ -577,8 +599,6 @@ class Booking extends Model
                 'icon'  => 'fas fa-file-invoice',
             ];
         }
-
-        $workflow = ShipmentWorkflow::of($this);
 
         if ($containers->contains(fn($c) => $c->superagent_loading_approved == 1 && $c->superagent_unloading_approved == 0)) {
             return [

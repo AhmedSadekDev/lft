@@ -207,6 +207,9 @@ class BookingController extends Controller
             }
             BookingContainer::insert($dataBookingContainers);
 
+            // Clearance: dashboard-only — skip app stages and wait for invoice.
+            \App\Services\ShipmentWorkflow::markClearanceReadyForInvoice($booking);
+
             // Reefer order: the sheet fields typed in the form apply to every truck of the order
             // (each truck can be refined later from the booking page).
             app(\App\Services\ReeferOrderService::class)->saveDetailsForBooking(
@@ -449,6 +452,9 @@ class BookingController extends Controller
             }
             }
             // If no containers data in request, keep existing containers unchanged (only update booking details)
+
+            // Clearance: dashboard-only — skip app stages and wait for invoice.
+            \App\Services\ShipmentWorkflow::markClearanceReadyForInvoice($booking->fresh());
 
             if ($request->hasFile('image')) {
                 $bookingPaper = BookingPaper::create([

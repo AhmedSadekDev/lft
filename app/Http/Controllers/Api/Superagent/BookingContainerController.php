@@ -35,6 +35,7 @@ class BookingContainerController extends Controller
 
             $query = Booking::query()
                 ->withoutInvoice()
+                ->tap(fn ($q) => ShipmentWorkflow::constrainMobileBookings($q))
                 ->when($workflows !== null, fn ($q) => ShipmentWorkflow::constrainBookings($q, $workflows))
                 ->whereHas('bookingContainers', $condition)
                 ->with([
@@ -183,6 +184,7 @@ class BookingContainerController extends Controller
 
         return Booking::query()
             ->withoutInvoice()
+            ->tap(fn ($q) => ShipmentWorkflow::constrainMobileBookings($q))
             ->when($workflows !== null, fn ($q) => ShipmentWorkflow::constrainBookings($q, $workflows))
             ->whereHas('bookingContainers', $containerConstraint)
             ->with([

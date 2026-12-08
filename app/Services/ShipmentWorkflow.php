@@ -23,10 +23,14 @@ final class ShipmentWorkflow
     public const PATHS = [
         self::EXPORT => [1 => 'loading', 2 => 'unloading'],
         self::INBOUND => [1 => 'inbound_release', 2 => 'inbound_empty_return'],
-        self::CLEARANCE => [1 => 'clearance'],
+        // Clearance is dashboard-only: no agent/superagent stages.
+        self::CLEARANCE => [],
         self::STUFFING => [1 => 'stuffing'],
         self::REEFER => [1 => 'reefer_loading', 2 => 'reefer_unloading'],
     ];
+
+    /** No mobile ops — create on dashboard and wait for invoice. */
+    public const DASHBOARD_ONLY = [self::CLEARANCE];
 
     public const WITH_WAITING = [self::EXPORT, self::REEFER];
 
@@ -75,7 +79,21 @@ final class ShipmentWorkflow
 
     public static function hasStage(int $workflow, int $type): bool
     {
+        if (self::isDashboardOnly($workflow)) {
+            return false;
+        }
+
         return $type === 0 || isset(self::PATHS[$workflow][$type]);
+    }
+
+    public static function isDashboardOnly(int $workflow): bool
+    {
+        return in_array($workflow, self::DASHBOARD_ONLY, true);
+    }
+
+    public static function isDashboardOnlyBooking(?Booking $booking): bool
+    {
+        return self::isDashboardOnly(self::of($booking));
     }
 
     public static function hasWaiting(int $workflow): bool
@@ -85,7 +103,48 @@ final class ShipmentWorkflow
 
     public static function lastStage(int $workflow): int
     {
-        return max(array_keys(self::PATHS[$workflow]));
+        $keys = array_keys(self::PATHS[$workflow] ?? []);
+
+        return $keys === [] ? 0 : max($keys);
+    }
+
+    /**
+     * Bookings that still use agent/superagent operational stages.
+     * Clearance (and any future dashboard-only path) is excluded.
+     */
+    public static function constrainMobileBookings($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('type_of_action')
+                ->orWhere('type_of_action', '')
+                ->orWhereNotIn('type_of_action', array_map('strval', self::DASHBOARD_ONLY));
+        });
+    }
+
+    /**
+     * Mark clearance containers as ops-complete so the booking sits in «بانتظار الفاتورة».
+     */
+    public static function markClearanceReadyForInvoice(Booking $booking): void
+    {
+        if (! self::isDashboardOnlyBooking($booking)) {
+            return;
+        }
+
+        $now = now();
+        $booking->bookingContainers()->update([
+            'status' => 3,
+            'superagent_specification_approved' => 1,
+            'superagent_loading_approved' => 1,
+            'superagent_unloading_approved' => 1,
+            'is_in_loading' => 1,
+            'specification_approved_at' => $now,
+            'loading_approved_at' => $now,
+            'unloading_approved_at' => $now,
+            'specification_completed_at' => $now,
+            'loading_completed_at' => $now,
+            'unloading_completed_at' => $now,
+            'moved_to_loading_at' => $now,
+        ]);
     }
 
     public static function stageKey(int $workflow, int $type): string
@@ -107,6 +166,9 @@ final class ShipmentWorkflow
     {
         $tabs = ['specification' => [null, 0], 'waiting' => [self::WITH_WAITING, 'waiting']];
         foreach (self::PATHS as $workflow => $stages) {
+            if (self::isDashboardOnly($workflow)) {
+                continue;
+            }
             foreach ($stages as $type => $key) {
                 $tabs[$key] = [[$workflow], $type];
             }
@@ -183,6 +245,7 @@ final class ShipmentWorkflow
     {
         [$workflows, $slot] = self::tab($tab);
         self::constrainSlot($query, $slot);
+        $query->whereHas('booking', fn ($booking) => self::constrainMobileBookings($booking));
         if ($workflows !== null) {
             $query->whereHas('booking', fn ($booking) => self::constrainBookings($booking, $workflows));
         }
@@ -193,15 +256,19 @@ final class ShipmentWorkflow
     public static function describe(?Booking $booking): array
     {
         $workflow = self::of($booking);
-        $stages = [['type_id' => 0, 'key' => 'specification', 'label' => self::LABELS['specification']]];
-        foreach (self::PATHS[$workflow] as $type => $key) {
-            $stages[] = ['type_id' => $type, 'key' => $key, 'label' => self::LABELS[$key]];
+        $stages = [];
+        if (! self::isDashboardOnly($workflow)) {
+            $stages[] = ['type_id' => 0, 'key' => 'specification', 'label' => self::LABELS['specification']];
+            foreach (self::PATHS[$workflow] as $type => $key) {
+                $stages[] = ['type_id' => $type, 'key' => $key, 'label' => self::LABELS[$key]];
+            }
         }
 
         return [
             'type' => $workflow,
             'name' => self::NAMES[$workflow],
             'has_waiting' => self::hasWaiting($workflow),
+            'dashboard_only' => self::isDashboardOnly($workflow),
             'stages' => $stages,
         ];
     }
