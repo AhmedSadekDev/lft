@@ -16,7 +16,10 @@ class CompanyResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'name' => $this->resource->displayName(),
+            // Short label for the desktop picker (4 distinct rows in company_fatoorahs).
+            'name' => (string) ($this->name ?? ''),
+            // Legal issuer name used on ETA documents.
+            'company_name' => $this->resource->displayName(),
             'ETA_CLIENT_ID' => $this->ETA_CLIENT_ID,
             'ETA_CLIENT_SECRET' => $this->ETA_CLIENT_SECRET,
             'pn' => $this->pn,

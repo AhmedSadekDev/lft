@@ -374,7 +374,8 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
     "compaines": [
       {
         "id": 1,
-        "name": "اسم الشركة",
+        "name": "ليدر للنقل",
+        "company_name": "الاسم القانوني للشركة",
         "ETA_CLIENT_ID": "...",
         "ETA_CLIENT_SECRET": "...",
         "pn": null,
@@ -390,7 +391,7 @@ HTTP `422`. **بدون** `errNum`. في `LoginRequest` يُمرَّر أول خ�
 }
 ```
 
-`CompanyResource` يعرض `company_name` عبر `displayName()` ويُرجع أنواع الفاتورة الثلاثة مع أكوادها. الرد يتضمن أسرار العميل (`ETA_CLIENT_SECRET`) كما هي في المورد.
+`CompanyResource` يرجّع الـ 4 صفوف من `company_fatoorahs`: `name` = الاسم المختصر للاختيار في الديسكتوب، و`company_name` = الاسم القانوني للفاتورة. ويُرجع أنواع الفاتورة الثلاثة مع أكوادها. الرد يتضمن أسرار العميل (`ETA_CLIENT_SECRET`) كما هي في المورد.
 
 ---
 
