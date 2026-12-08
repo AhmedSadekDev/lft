@@ -231,8 +231,16 @@ class BookingContainerAssignmentController extends Controller
             $perPage = (int) request()->get('per_page', 20);
             $page = (int) request()->get('page', 1);
 
+            $word = trim((string) request()->get('word', ''));
+
             $agent_booking_containers = \App\Models\BookingContainer::whereIn('id', $ids)
                 ->whereDoesntHave('delivery_policies')
+                ->when($word !== '', function ($q) use ($word) {
+                    $q->where(function ($search) use ($word) {
+                        $search->where('container_no', 'LIKE', "%{$word}%")
+                            ->orWhereHas('booking', fn ($b) => $b->where('booking_number', 'LIKE', "%{$word}%"));
+                    });
+                })
                 ->with([
                     'booking.company',
                     'booking.employee',

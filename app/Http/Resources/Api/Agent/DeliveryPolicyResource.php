@@ -23,7 +23,14 @@ class DeliveryPolicyResource extends JsonResource
             "actual_deduction" => $actualDeduction,
             "custody_usd" => $this->custody_usd !== null ? (float) $this->custody_usd : null,
             "custody_usd_is_record_only" => true,
-            "container_nos" => $this->booking_containers->pluck("container_no")->filter()->values()->toArray(),
+            // Keep empty numbers too — filtering them made policies look "بدون حاوية"
+            // after the agent created the policy before save_loading_booking_container.
+            "container_nos" => $this->booking_containers
+                ->pluck("container_no")
+                ->map(fn ($no) => filled($no) ? (string) $no : '')
+                ->values()
+                ->toArray(),
+            "booking_container_ids" => $this->booking_containers->pluck("id")->values()->toArray(),
             "booking_number" => $firstContainer?->booking?->booking_number ?? "",
             "branch_address" => $firstContainer?->branch?->address ?? "",
             "branch_name" => $firstContainer?->branch?->name ?? "",
