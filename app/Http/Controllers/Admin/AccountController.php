@@ -562,6 +562,7 @@ class AccountController extends Controller
 
     /**
      * أسطر الفاتورة التفصيلية: ضريبية (I) ثم إيصالات (R) ثم خدمات إضافية (S)
+     * ثم خصم/إضافة تجارية — بنفس مبالغ الطباعة (بدون رمي أي فرق على سطر I).
      */
     private function buildDetailedInvoiceSectionRows(
         InvoicePrintBuilder $printBuilder,
@@ -598,15 +599,8 @@ class AccountController extends Controller
             ],
         ];
 
-        $sectionSum = collect($sections)->sum(fn ($s) => (float) ($s['group']['total'] ?? 0));
-        // إن اختلف مجموع الأقسام عن إجمالي كشف الحساب المحفوظ، نضبط الفرق على قسم الضريبة للحفاظ على الرصيد
-        $diff = round($legacyTotal - $sectionSum, 2);
-
         foreach ($sections as $index => $section) {
-            $amount = (float) ($section['group']['total'] ?? 0);
-            if ($index === 0 && abs($diff) > 0.009) {
-                $amount += $diff;
-            }
+            $amount = round((float) ($section['group']['total'] ?? 0), 2);
 
             if ($amount <= 0 && ($section['group']['items'] ?? collect())->isEmpty()) {
                 continue;
@@ -623,7 +617,7 @@ class AccountController extends Controller
                 'invoice_number' => $section['group']['number'] ?? ($invoiceNumber . '-' . ($section['group']['suffix'] ?? '')),
                 'previous_debit' => 0,
                 'previous_credit' => 0,
-                'discount' => $section['include_tax_meta'] ? (float) ($section['group']['discount'] ?? 0) : 0,
+                'discount' => 0,
                 'tax' => $section['include_tax_meta'] ? (float) ($section['group']['vat'] ?? 0) : 0,
                 'attachment_statement' => $section['key'] === 'receipt' ? 'إيصالات' : ($section['key'] === 'additional' ? 'خدمات إضافية' : ''),
                 'transportation' => $section['key'] === 'tax' ? (float) ($invoiceObj->transportation_total_before_vat ?? 0) : 0,
@@ -637,27 +631,60 @@ class AccountController extends Controller
             ];
         }
 
-        // لو كل الأقسام فارغة لأي سبب، أبقِ سطراً واحداً بالمبلغ القديم
-        if (empty($rows) && $legacyTotal > 0) {
+        // الخصم/الإضافة التجارية خارج أوراق I/R/S — سطر مستقل زي الطباعة المجمّعة.
+        $signedAdjustment = round((float) $invoiceObj->commercialAdjustmentSigned(), 2);
+        if (abs($signedAdjustment) > 0.009) {
+            $isAddition = $invoiceObj->isAdditionAdjustment();
             $rows[] = [
                 'date' => $invoiceDate,
-                'type' => 'invoice',
-                'type_label' => 'فاتورة',
+                'type' => 'invoice_adjustment',
+                'type_label' => $isAddition ? 'إضافة تجارية' : 'خصم تجاري',
                 'booking_number' => $bookingNumber,
                 'invoice_number' => $invoiceNumber,
                 'previous_debit' => 0,
                 'previous_credit' => 0,
-                'discount' => (float) ($invoiceObj->discount_amount ?? 0),
-                'tax' => (float) ($invoiceObj->value_added_tax_amount ?? 0),
+                'discount' => $isAddition ? 0 : abs($signedAdjustment),
+                'tax' => 0,
                 'attachment_statement' => '',
-                'transportation' => (float) ($invoiceObj->transportation_total_before_vat ?? 0),
-                'total' => $legacyTotal,
+                'transportation' => 0,
+                'total' => $signedAdjustment,
                 'paid' => 0,
-                'notes' => '',
-                'current_debit' => $legacyTotal,
-                'current_credit' => 0,
-                'section' => 'combined',
+                'notes' => $invoiceObj->adjustment_reason ?: ($isAddition ? 'إضافة تجارية' : 'خصم تجاري'),
+                'current_debit' => $signedAdjustment > 0 ? $signedAdjustment : 0,
+                'current_credit' => $signedAdjustment < 0 ? abs($signedAdjustment) : 0,
+                'section' => 'adjustment',
+                'line_order' => 4,
             ];
+        }
+
+        // لو كل الأقسام فارغة لأي سبب، أبقِ سطراً واحداً بإجمالي الطباعة/الرصيد
+        if (empty($rows)) {
+            $fallback = round((float) ($printData['combined_total'] ?? 0), 2);
+            if ($fallback <= 0) {
+                $fallback = $legacyTotal;
+            }
+            if ($fallback > 0) {
+                $rows[] = [
+                    'date' => $invoiceDate,
+                    'type' => 'invoice',
+                    'type_label' => 'فاتورة',
+                    'booking_number' => $bookingNumber,
+                    'invoice_number' => $invoiceNumber,
+                    'previous_debit' => 0,
+                    'previous_credit' => 0,
+                    'discount' => (float) ($invoiceObj->commercial_discount_amount ?? 0),
+                    'tax' => (float) ($invoiceObj->value_added_tax_amount ?? 0),
+                    'attachment_statement' => '',
+                    'transportation' => (float) ($invoiceObj->transportation_total_before_vat ?? 0),
+                    'total' => $fallback,
+                    'paid' => 0,
+                    'notes' => '',
+                    'current_debit' => $fallback,
+                    'current_credit' => 0,
+                    'section' => 'combined',
+                    'line_order' => 1,
+                ];
+            }
         }
 
         return $rows;
@@ -1995,10 +2022,26 @@ class AccountController extends Controller
     }
 
     /**
-     * حساب المبلغ الإجمالي للفاتورة
+     * حساب المبلغ الإجمالي للفاتورة — نفس مصدر أوراق الطباعة (I+R+S ± خصم/إضافة).
      */
     private function calculateInvoiceTotal($invoice)
     {
+        if ($invoice instanceof Invoice) {
+            $booking = $invoice->relationLoaded('booking')
+                ? $invoice->booking
+                : $invoice->booking()->with([
+                    'bookingContainers',
+                    'bookingServices.service.serviceCategory',
+                    'expenses.service.serviceCategory',
+                ])->first();
+
+            if ($booking) {
+                $invoice->setRelation('booking', $booking);
+
+                return round((float) app(InvoicePrintBuilder::class)->build($invoice)['combined_total'], 2);
+            }
+        }
+
         $invoiceTotalBeforeTax = $invoice->invoice_total_before_tax ?? 0;
         $taxedServicesTotal = $invoice->taxed_services_total_before_vat ?? 0;
         $untaxedServicesTotal = $invoice->untaxed_services_total_before_vat ?? 0;
@@ -2008,7 +2051,15 @@ class AccountController extends Controller
             ? $invoice->commercialAdjustmentSigned()
             : -abs((float) ($invoice->discount_amount ?? $invoice->discount ?? 0));
 
-        return ceil($invoiceTotalBeforeTax + $taxedServicesTotal + $untaxedServicesTotal + $vatValue - $saleValue + $signedAdjustment);
+        return round(
+            (float) $invoiceTotalBeforeTax
+            + (float) $taxedServicesTotal
+            + (float) $untaxedServicesTotal
+            + (float) $vatValue
+            - (float) $saleValue
+            + (float) $signedAdjustment,
+            2
+        );
     }
 
     /**
