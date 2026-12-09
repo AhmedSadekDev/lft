@@ -23,6 +23,7 @@ class CompareStatementPrintTotalsCommand extends Command
         {--from= : Invoice created_at from (Y-m-d)}
         {--to= : Invoice created_at to (Y-m-d)}
         {--mismatches : Only rows where old -I differs from print -I}
+        {--min-diff=0.01 : Absolute I/total diff threshold (use 1 to hide ceil noise)}
         {--limit=200 : Max invoices}
         {--csv= : Optional CSV output path}';
 
@@ -104,7 +105,11 @@ class CompareStatementPrintTotalsCommand extends Command
                 'total_diff_new_minus_old' => round($printCombined - $legacyTotal, 2),
             ];
 
-            if ($this->option('mismatches') && abs($iDelta) < 0.01 && abs($row['total_diff_new_minus_old']) < 0.01) {
+            $minDiff = abs((float) $this->option('min-diff'));
+            if ($this->option('mismatches')
+                && abs($iDelta) < $minDiff
+                && abs($row['total_diff_new_minus_old']) < $minDiff
+            ) {
                 continue;
             }
 
