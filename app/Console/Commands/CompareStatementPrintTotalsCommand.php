@@ -35,7 +35,7 @@ class CompareStatementPrintTotalsCommand extends Command
                 'booking.bookingContainers',
                 'booking.bookingServices.service.serviceCategory',
                 'booking.expenses.service.serviceCategory',
-                'booking.company:id,name,company_name',
+                'booking.company:id,name',
             ])
             ->whereHas('booking')
             ->orderByDesc('id');
@@ -90,9 +90,7 @@ class CompareStatementPrintTotalsCommand extends Command
 
             $row = [
                 'invoice' => (string) $invoice->invoice_number,
-                'company' => $invoice->booking?->company?->name
-                    ?? $invoice->booking?->company?->company_name
-                    ?? '',
+                'company' => $invoice->booking?->company?->name ?? '',
                 'print_I' => $printI,
                 'old_statement_I' => $oldStatementI,
                 'new_statement_I' => $newStatementI,
