@@ -52,14 +52,19 @@ class EInvoiceService
     public function submitInvoice($invoiceData, $accessToken)
     {
         try {
+            // Compact JSON only — PRETTY_PRINT is unnecessary and float re-encoding
+            // must stay stable so the desktop CAdES digest still matches ETA.
+            $payload = json_encode(
+                ['documents' => [$invoiceData]],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            );
+
             $response = $this->client->post("{$this->baseUri}/api/v1.0/documentsubmissions", [
                 'headers' => [
                     'Authorization' => 'Bearer ' . $accessToken,
                     'Content-Type'  => 'application/json',
                 ],
-                'body'    => json_encode([
-                    'documents' =>  [$invoiceData],
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
+                'body' => $payload,
             ]);
 
             return [

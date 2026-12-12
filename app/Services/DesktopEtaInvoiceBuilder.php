@@ -10,6 +10,7 @@ use App\Models\BookingService;
 use App\Models\CompanyFatoorah;
 use App\Models\Invoice;
 use App\Support\EtaInvoiceType;
+use App\Support\EtaMoney;
 use App\Support\InvoiceCurrency;
 
 class DesktopEtaInvoiceBuilder
@@ -265,21 +266,22 @@ class DesktopEtaInvoiceBuilder
             ?? $book->factory?->name
             ?? 'نقل'
         ));
-        $certificate = trim((string) ($book->certificate_number ?? ''));
-
-        if ($certificate !== '') {
-            return $factory . ' - ' . $certificate;
+        if ($factory === '') {
+            $factory = 'نقل';
         }
 
-        return $factory !== '' ? $factory : 'نقل';
+        $certificate = trim((string) ($book->certificate_number ?? ''));
+        if ($certificate === '') {
+            return $factory;
+        }
+
+        // Keep factory name first, then an explicit certificate label (clear in RTL/LTR).
+        return $factory . ' - رقم الشهادة: ' . $certificate;
     }
 
-    /**
-     * ETA accepts at most 5 decimal places; avoid binary float noise in JSON.
-     */
-    private function money(float|int|string|null $amount): float
+    private function money(float|int|string|null $amount): int|float
     {
-        return round((float) number_format((float) $amount, 5, '.', ''), 5);
+        return EtaMoney::round($amount);
     }
 
     /**

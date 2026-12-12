@@ -9,6 +9,7 @@ use App\Services\DesktopEtaInvoiceBuilder;
 use App\Services\EInvoiceService;
 use App\Services\ReeferOrderService;
 use App\Support\EtaInvoiceType;
+use App\Support\EtaMoney;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -337,6 +338,12 @@ class OrderController extends Controller
                     ];
                     $failedCount++;
                     continue;
+                }
+
+                // Re-apply the same money rounding used before signing so PHP json_encode
+                // does not drift from the CAdES digest calculated on the desktop.
+                if (is_array($invoicePayload)) {
+                    $invoicePayload = EtaMoney::normalizeDocument($invoicePayload);
                 }
 
                 $this->logEta('submit.calling_eta_submit', [
