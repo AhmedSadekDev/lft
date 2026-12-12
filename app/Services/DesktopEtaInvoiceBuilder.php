@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mappers\InvoicePrintSectionMapper;
+use App\Mappers\ServiceCategoryStatusMapper;
 use App\Models\AgentExpense;
 use App\Models\Booking;
 use App\Models\BookingService;
@@ -27,6 +28,7 @@ class DesktopEtaInvoiceBuilder
     {
         $book->loadMissing([
             'company',
+            'factory',
             'bookingContainers.branch.factory',
             'bookingServices.service.serviceCategory',
             'invoice',
@@ -36,23 +38,20 @@ class DesktopEtaInvoiceBuilder
             ? $book->invoice
             : Invoice::where('booking_id', $book->id)->first();
 
-        $itemCode = $company->itemCodeForType($invoiceType);
-        $hasVat = EtaInvoiceType::hasVat($invoiceType);
         $invoiceCurrency = InvoiceCurrency::normalize($invoice?->currency ?? InvoiceCurrency::EGP);
-
         $invoiceLines = [];
 
         foreach ($book->bookingContainers as $container) {
-            $amount = round((float) ($container->price ?? 0), 5);
+            $amount = $this->money($container->price ?? 0);
             if ($amount <= 0) {
                 continue;
             }
 
             $invoiceLines[] = $this->line(
-                description: (string) ($container->branch?->factory?->name ?? $book->factory?->name ?? 'نقل'),
-                itemCode: $itemCode,
+                description: $this->containerDescription($book, $container),
+                itemCode: $company->itemCodeForType($invoiceType),
                 amount: $amount,
-                hasVat: $hasVat,
+                hasVat: EtaInvoiceType::hasVat($invoiceType),
                 internalCode: 'C' . $container->id
             );
         }
@@ -73,17 +72,20 @@ class DesktopEtaInvoiceBuilder
             }
 
             $amount = $invoice
-                ? round((float) $this->overrides->effectiveServiceAmount($invoice, $bookingService), 5)
-                : round((float) $bookingService->invoiceAmount($invoiceCurrency), 5);
+                ? $this->money($this->overrides->effectiveServiceAmount($invoice, $bookingService))
+                : $this->money($bookingService->invoiceAmount($invoiceCurrency));
             if ($amount <= 0) {
                 continue;
             }
+
+            $taxed = $this->isTaxedSection($section, $bookingService->service?->serviceCategory?->service_status);
+            [$itemCode, $hasVat] = $this->codeAndVatForLine($company, $invoiceType, $taxed);
 
             $invoiceLines[] = $this->line(
                 description: $this->serviceDescription($bookingService),
                 itemCode: $itemCode,
                 amount: $amount,
-                hasVat: $hasVat && $section === InvoicePrintSectionMapper::TAX,
+                hasVat: $hasVat,
                 internalCode: 'S' . $bookingService->id
             );
         }
@@ -101,7 +103,6 @@ class DesktopEtaInvoiceBuilder
 
             $section = $expense->service?->serviceCategory?->invoice_print_section;
             if ($section === InvoicePrintSectionMapper::HIDDEN || $section === null || $section === '') {
-                // Still include clearance / other-expense named lines even if section empty.
                 if (! $this->looksLikeClearanceOrOtherExpense($this->expenseDescription($expense))) {
                     continue;
                 }
@@ -111,31 +112,35 @@ class DesktopEtaInvoiceBuilder
                 continue;
             }
 
-            if ($invoice) {
-                $amount = round((float) $this->overrides->effectiveExpenseAmount($invoice, $expense), 5);
-            } else {
-                $amount = round((float) InvoiceCurrency::invoiceLineAmount($expense, $invoiceCurrency), 5);
-            }
+            $amount = $invoice
+                ? $this->money($this->overrides->effectiveExpenseAmount($invoice, $expense))
+                : $this->money(InvoiceCurrency::invoiceLineAmount($expense, $invoiceCurrency));
             if ($amount <= 0) {
                 continue;
             }
+
+            $taxed = $this->isTaxedSection($section, $expense->service?->serviceCategory?->service_status);
+            [$itemCode, $hasVat] = $this->codeAndVatForLine($company, $invoiceType, $taxed);
 
             $invoiceLines[] = $this->line(
                 description: $this->expenseDescription($expense),
                 itemCode: $itemCode,
                 amount: $amount,
-                hasVat: $hasVat && $section === InvoicePrintSectionMapper::TAX,
+                hasVat: $hasVat,
                 internalCode: 'E' . $expense->id
             );
         }
 
-        $totalSales = round(array_sum(array_column($invoiceLines, 'salesTotal')), 5);
-        $totalVat = round(array_sum(array_map(
+        $totalSales = $this->money(array_sum(array_map(
+            static fn (array $line) => (float) $line['salesTotal'],
+            $invoiceLines
+        )));
+        $totalVat = $this->money(array_sum(array_map(
             static fn (array $line) => (float) ($line['taxableItems'][0]['amount'] ?? 0),
             $invoiceLines
-        )), 5);
+        )));
         $netAmount = $totalSales;
-        $totalAmount = round($netAmount + $totalVat, 5);
+        $totalAmount = $this->money($netAmount + $totalVat);
 
         $invoiceData = [
             'issuer' => [
@@ -197,7 +202,7 @@ class DesktopEtaInvoiceBuilder
             'taxTotals' => [
                 [
                     'taxType' => 'T1',
-                    'amount' => $hasVat ? $totalVat : 0,
+                    'amount' => $totalVat,
                 ],
             ],
             'extraDiscountAmount' => 0,
@@ -212,18 +217,84 @@ class DesktopEtaInvoiceBuilder
     }
 
     /**
+     * Containers follow the selected invoice type.
+     * Taxed service/expense lines use the local VAT code + 14%.
+     * Untaxed service/expense lines use a non-VAT code (selected type, or export fallback).
+     *
+     * @return array{0:string,1:bool}
+     */
+    private function codeAndVatForLine(CompanyFatoorah $company, string $invoiceType, bool $taxed): array
+    {
+        if ($taxed) {
+            return [
+                $company->itemCodeForType(EtaInvoiceType::LOCAL_VAT),
+                true,
+            ];
+        }
+
+        $nonVatType = EtaInvoiceType::hasVat($invoiceType)
+            ? EtaInvoiceType::EXPORT_NO_VAT
+            : $invoiceType;
+
+        return [
+            $company->itemCodeForType($nonVatType),
+            false,
+        ];
+    }
+
+    private function isTaxedSection(?string $section, mixed $serviceStatus): bool
+    {
+        if ($section === InvoicePrintSectionMapper::TAX) {
+            return true;
+        }
+
+        if ($section === InvoicePrintSectionMapper::RECEIPT
+            || $section === InvoicePrintSectionMapper::ADDITIONAL
+            || $section === InvoicePrintSectionMapper::HIDDEN
+        ) {
+            return false;
+        }
+
+        return (int) $serviceStatus === ServiceCategoryStatusMapper::TAXED;
+    }
+
+    private function containerDescription(Booking $book, $container): string
+    {
+        $factory = trim((string) (
+            $container->branch?->factory?->name
+            ?? $book->factory?->name
+            ?? 'نقل'
+        ));
+        $certificate = trim((string) ($book->certificate_number ?? ''));
+
+        if ($certificate !== '') {
+            return $factory . ' - ' . $certificate;
+        }
+
+        return $factory !== '' ? $factory : 'نقل';
+    }
+
+    /**
+     * ETA accepts at most 5 decimal places; avoid binary float noise in JSON.
+     */
+    private function money(float|int|string|null $amount): float
+    {
+        return round((float) number_format((float) $amount, 5, '.', ''), 5);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function line(string $description, string $itemCode, float $amount, bool $hasVat, string $internalCode): array
     {
-        $amount = round($amount, 5);
-        $vatAmount = $hasVat ? round($amount * (EtaInvoiceType::VAT_RATE / 100), 5) : 0.0;
+        $amount = $this->money($amount);
+        $vatAmount = $hasVat ? $this->money($amount * (EtaInvoiceType::VAT_RATE / 100)) : 0.0;
         $taxableItems = $hasVat
             ? [[
                 'taxType' => 'T1',
                 'amount' => $vatAmount,
                 'subType' => 'V009',
-                'rate' => EtaInvoiceType::VAT_RATE,
+                'rate' => 14,
             ]]
             : [[
                 'taxType' => 'T4',
@@ -240,8 +311,8 @@ class DesktopEtaInvoiceBuilder
             'quantity' => 1,
             'internalCode' => $internalCode,
             'salesTotal' => $amount,
-            'total' => round($amount + $vatAmount, 5),
-            'valueDifference' => 0.0,
+            'total' => $this->money($amount + $vatAmount),
+            'valueDifference' => 0,
             'totalTaxableFees' => 0,
             'netTotal' => $amount,
             'itemsDiscount' => 0,
