@@ -212,7 +212,7 @@ class DesktopEtaInvoiceBuilder
         ];
 
         return [
-            'invoiceData' => $invoiceData,
+            'invoiceData' => EtaMoney::normalizeDocument($invoiceData),
             'reference_id' => $book->id,
         ];
     }
@@ -290,7 +290,10 @@ class DesktopEtaInvoiceBuilder
     private function line(string $description, string $itemCode, float $amount, bool $hasVat, string $internalCode): array
     {
         $amount = $this->money($amount);
-        $vatAmount = $hasVat ? $this->money($amount * (EtaInvoiceType::VAT_RATE / 100)) : 0.0;
+        // Prefer amount * rate / 100 over * 0.14 to reduce float drift before EtaMoney round.
+        $vatAmount = $hasVat
+            ? $this->money(((float) $amount * EtaInvoiceType::VAT_RATE) / 100)
+            : 0;
         $taxableItems = $hasVat
             ? [[
                 'taxType' => 'T1',

@@ -9,7 +9,6 @@ use App\Services\DesktopEtaInvoiceBuilder;
 use App\Services\EInvoiceService;
 use App\Services\ReeferOrderService;
 use App\Support\EtaInvoiceType;
-use App\Support\EtaMoney;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -317,12 +316,21 @@ class OrderController extends Controller
             foreach ($invoicesToProcess as $index => $invoiceItem) {
                 $referenceId = $invoiceItem['reference_id'] ?? null;
                 $invoicePayload = $invoiceItem['invoiceData'] ?? $invoiceItem;
+                $invoicePayloadJson = $invoiceItem['invoiceDataJson'] ?? null;
+
+                if (is_string($invoicePayloadJson) && $invoicePayloadJson !== '' && ! is_array($invoicePayload)) {
+                    $decodedPayload = json_decode($invoicePayloadJson, true);
+                    if (is_array($decodedPayload)) {
+                        $invoicePayload = $decodedPayload;
+                    }
+                }
 
                 $this->logEta('submit.processing_invoice', [
                     'index' => $index,
                     'reference_id' => $referenceId,
                     'internalID' => is_array($invoicePayload) ? ($invoicePayload['internalID'] ?? null) : null,
                     'payload_keys' => is_array($invoicePayload) ? array_keys($invoicePayload) : null,
+                    'has_raw_document_json' => is_string($invoicePayloadJson) && $invoicePayloadJson !== '',
                 ]);
 
                 if (! $referenceId) {
@@ -340,19 +348,41 @@ class OrderController extends Controller
                     continue;
                 }
 
-                // Re-apply the same money rounding used before signing so PHP json_encode
-                // does not drift from the CAdES digest calculated on the desktop.
-                if (is_array($invoicePayload)) {
-                    $invoicePayload = EtaMoney::normalizeDocument($invoicePayload);
+                // Never mutate amounts after CAdES signing — ETA digests the exact
+                // JSON number literals from the submitted document.
+                $hasSignatures = is_array($invoicePayload)
+                    && ! empty($invoicePayload['signatures']);
+
+                if ($hasSignatures && (! is_string($invoicePayloadJson) || $invoicePayloadJson === '')) {
+                    $this->logEta('submit.missing_raw_document_json', [
+                        'reference_id' => $referenceId,
+                    ], 'error');
+
+                    $results[] = [
+                        'reference_id' => $referenceId,
+                        'status' => 'Failed',
+                        'message' => 'نسخة سطح المكتب قديمة أو المستند الموقّع ناقص (invoiceDataJson). ثبّت الإصدار 1.0.8 ثم أعد التوقيع.',
+                    ];
+                    $failedCount++;
+                    Booking::where('id', $referenceId)->update([
+                        'invoice_status' => 'Failed',
+                        'invoice_errors' => 'Missing invoiceDataJson for signed document',
+                    ]);
+                    continue;
                 }
+
+                $submitBody = (is_string($invoicePayloadJson) && $invoicePayloadJson !== '')
+                    ? $invoicePayloadJson
+                    : $invoicePayload;
 
                 $this->logEta('submit.calling_eta_submit', [
                     'reference_id' => $referenceId,
                     'internalID' => is_array($invoicePayload) ? ($invoicePayload['internalID'] ?? null) : null,
-                    'invoice_payload' => $invoicePayload,
+                    'using_raw_document_json' => is_string($submitBody),
+                    'invoice_payload' => is_array($invoicePayload) ? $invoicePayload : null,
                 ]);
 
-                $response = $this->eInvoiceService->submitInvoice($invoicePayload, $accessToken);
+                $response = $this->eInvoiceService->submitInvoice($submitBody, $accessToken);
 
                 $this->logEta('submit.eta_submit_response', [
                     'reference_id' => $referenceId,

@@ -52,12 +52,28 @@ class EInvoiceService
     public function submitInvoice($invoiceData, $accessToken)
     {
         try {
-            // Compact JSON only — PRETTY_PRINT is unnecessary and float re-encoding
-            // must stay stable so the desktop CAdES digest still matches ETA.
-            $payload = json_encode(
-                ['documents' => [$invoiceData]],
-                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-            );
+            // Prefer a pre-serialized document JSON from the desktop signer so ETA
+            // sees the exact number literals that were hashed for CAdES.
+            if (is_string($invoiceData) && $invoiceData !== '') {
+                $trimmed = trim($invoiceData);
+                if ($trimmed === '' || $trimmed[0] !== '{') {
+                    return [
+                        'status'  => false,
+                        'message' => 'صيغة مستند الفاتورة الموقّعة غير صالحة',
+                    ];
+                }
+                $payload = '{"documents":[' . $trimmed . ']}';
+            } else {
+                $previousPrecision = ini_get('serialize_precision');
+                ini_set('serialize_precision', '-1');
+                $payload = json_encode(
+                    ['documents' => [$invoiceData]],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                );
+                if ($previousPrecision !== false) {
+                    ini_set('serialize_precision', $previousPrecision);
+                }
+            }
 
             $response = $this->client->post("{$this->baseUri}/api/v1.0/documentsubmissions", [
                 'headers' => [
