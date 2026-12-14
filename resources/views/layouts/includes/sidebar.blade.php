@@ -246,6 +246,7 @@
                             auth()->user()->hasPermissionTo('agents.index') ||
                             auth()->user()->hasPermissionTo('drivers.index') ||
                             auth()->user()->hasPermissionTo('cars.index') ||
+                            auth()->user()->hasPermissionTo('shipments.index') ||
                             auth()->user()->hasPermissionTo('employees.index') ||
                             auth()->user()->hasPermissionTo('employees.index'))
                         <li class="menu-item menu-item-submenu" aria-haspopup="true" data-menu-toggle="hover">
@@ -279,6 +280,15 @@
                                             data-menu-toggle="hover">
                                             <a href="{{ route('cars.index') }}" class="menu-link">
                                                 <span class="menu-text">{{ __('main.cars') }}</span>
+                                            </a>
+                                        </li>
+                                    @endif
+
+                                    @if (auth()->user()->hasPermissionTo('shipments.index'))
+                                        <li class="menu-item menu-item-submenu" aria-haspopup="true"
+                                            data-menu-toggle="hover">
+                                            <a href="{{ route('shipments.all') }}" class="menu-link">
+                                                <span class="menu-text">{{ __('main.all_car_shipments') }}</span>
                                             </a>
                                         </li>
                                     @endif

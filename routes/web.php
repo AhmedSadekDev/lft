@@ -126,6 +126,7 @@ Route::prefix('companyInvoice')->group(function () {
 
 // ----------------- CarShipments -----------------
 Route::prefix('car_shipments')->group(function () {
+    Route::get('/all', [ShipmentController::class, 'all'])->name('shipments.all');
     Route::get('/{id}/car', [ShipmentController::class, 'index'])->name('shipments.index');
     Route::get('/{id}/car-delivery-policies', [ShipmentController::class, 'payments'])->name('shipments.payments');
     Route::get('/{id}/create', [ShipmentController::class, 'create'])->name('shipments.create');

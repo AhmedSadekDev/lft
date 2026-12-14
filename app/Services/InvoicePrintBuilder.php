@@ -11,6 +11,9 @@ use Illuminate\Support\Collection;
 
 class InvoicePrintBuilder
 {
+    /** @var array<int, array> request-scoped cache — avoid rebuilding the same invoice repeatedly */
+    private static array $buildCache = [];
+
     public function __construct(
         private ?InvoicePrintOverrideService $overrides = null
     ) {
@@ -32,6 +35,11 @@ class InvoicePrintBuilder
      */
     public function build(Invoice $invoice): array
     {
+        $cacheId = (int) ($invoice->id ?? 0);
+        if ($cacheId > 0 && isset(self::$buildCache[$cacheId])) {
+            return self::$buildCache[$cacheId];
+        }
+
         $booking = $invoice->booking;
         $booking->loadMissing([
             'bookingContainers.container',
@@ -180,7 +188,7 @@ class InvoicePrintBuilder
         $usdCombined = round($taxUsdSubtotal + $receiptUsdSubtotal + $additionalUsdSubtotal, 2);
         $combinedTotal = max(0, round($taxTotal + $receiptSubtotal + $additionalSubtotal + $signedAdjustment, 2));
 
-        return [
+        $result = [
             'invoice_number' => $baseNumber,
             'currency' => $invoiceCurrency,
             'currency_symbol' => InvoiceCurrency::symbol($invoiceCurrency),
@@ -197,6 +205,12 @@ class InvoicePrintBuilder
             'adjustment_type' => $isAddition ? 'addition' : 'discount',
             'adjustment_reason' => $invoice->adjustment_reason,
         ];
+
+        if ($cacheId > 0) {
+            self::$buildCache[$cacheId] = $result;
+        }
+
+        return $result;
     }
 
     /**

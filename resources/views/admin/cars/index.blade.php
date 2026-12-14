@@ -34,6 +34,8 @@
         <!-- شريط البحث -->
         <div class="card-body border-top">
             <form action="{{ route('cars.index') }}" method="get" class="mb-4">
+                <input type="hidden" name="sort" value="{{ $sort ?? request('sort', 'id') }}">
+                <input type="hidden" name="dir" value="{{ $dir ?? request('dir', 'desc') }}">
                 <div class="row align-items-end">
                     <div class="col-md-4">
                         <label class="font-weight-bold mb-2">البحث</label>
@@ -75,10 +77,29 @@
             <div class="table-responsive">
                 <table class="table table-hover table-bordered table-head-custom table-vertical-center no-datatable">
                     <thead class="thead-light">
+                        @php
+                            $currentSort = $sort ?? request('sort', 'id');
+                            $currentDir = $dir ?? request('dir', 'desc');
+                            $lastTripNextDir = ($currentSort === 'last_trip' && $currentDir === 'desc') ? 'asc' : 'desc';
+                            $lastTripSortUrl = route('cars.index', array_filter([
+                                'search' => request('search'),
+                                'sort' => 'last_trip',
+                                'dir' => $lastTripNextDir,
+                            ]));
+                        @endphp
                         <tr class="text-center">
                             <th scope="col" style="width: 80px;">#</th>
                             <th scope="col">{{ __('admin.car_number') }}</th>
-                            <th scope="col">تاريخ آخر نقلة</th>
+                            <th scope="col">
+                                <a href="{{ $lastTripSortUrl }}" class="text-dark text-hover-primary font-weight-bold">
+                                    تاريخ آخر نقلة
+                                    @if($currentSort === 'last_trip')
+                                        <i class="fas fa-sort-{{ $currentDir === 'asc' ? 'up' : 'down' }} ml-1"></i>
+                                    @else
+                                        <i class="fas fa-sort text-muted ml-1"></i>
+                                    @endif
+                                </a>
+                            </th>
                             <th scope="col" class="text-info">الإجمالي</th>
                             <th scope="col" class="text-success">المسدد</th>
                             <th scope="col" class="text-primary">المتبقي</th>
@@ -103,8 +124,13 @@
                                     @endif
                                 </td>
                                 <td class="text-center align-middle">
+                                    @php
+                                        $lastPolicy = $car->deliveryPolicies
+                                            ->sortByDesc(fn ($p) => $p->date ?? $p->getRawOriginal('created_at') ?? '')
+                                            ->first();
+                                    @endphp
                                     <small class="text-muted">
-                                        {{ optional($car->deliveryPolicies()->latest()->first())->date ?? "لا توجد نقلة" }}
+                                        {{ $lastPolicy?->date ?? ($lastPolicy?->created_at ?? 'لا توجد نقلة') }}
                                     </small>
                                 </td>
                                 @php

@@ -96,6 +96,7 @@ return [
     "manage_users" => "إدارة المستخدمين",
     "They_don't_have_roles" => "ليس لديهم أدوار",
     "car_shipments" => 'شحونات السياره',
+    "all_car_shipments" => 'كل شحنات السيارات',
     "added_by" => 'تم الإضافه بواسطة',
     "car_wallet_does_not_have_enough_amount" => 'ميزانية السياره لا تمتلك المال الكافى',
     "vault" => 'الخزنة',

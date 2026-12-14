@@ -348,7 +348,7 @@
                             <div class="search-input-group">
                                 <input type="text" name="search" class="form-control"
                                         value="{{ request('search') }}"
-                                        placeholder="{{ __('admin.search') }}...">
+                                        placeholder="رقم حجز / حاوية / فاتورة / اسم شركة...">
                                 <i class="fas fa-search search-icon"></i>
                             </div>
                         </div>

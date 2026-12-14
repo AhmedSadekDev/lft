@@ -28,6 +28,7 @@
             <th>
                 {{ __('admin.receipt_image') }}
             </th>
+            <th>المراجعة</th>
             <th></th>
         </tr>
     </thead>
@@ -72,6 +73,9 @@
                     @endif
                 </td>
                 <td>
+                    <span class="text-muted">—</span>
+                </td>
+                <td>
                     <div class="d-flex gap-2">
                         @if (auth()->user()->hasPermissionTo('services.update') && isset($booking))
                             <a href="{{ route('booking-services.edit', ['booking' => $booking->id, 'booking_service' => $service->id]) }}"
@@ -111,7 +115,14 @@
                         ? $overrideSvc->effectiveExpenseAmount($invoiceForOverrides, $expense)
                         : (float) $expense->value;
                 @endphp
-                <tr id="agent_expense_{{ $expense->id }}" @if($hiddenFromInvoice) class="table-secondary" @endif>
+                @php
+                    $awaitsReview = $expense->isAwaitingDashboardReview();
+                    $receiptUrls = $expense->allImageUrls();
+                @endphp
+                <tr id="agent_expense_{{ $expense->id }}"
+                    data-expense-id="{{ $expense->id }}"
+                    data-expense-version="{{ $expense->version }}"
+                    @if($hiddenFromInvoice) class="table-secondary" @endif>
                     <td>
                         {{ $expense->id }}
                     </td>
@@ -134,25 +145,55 @@
                         @endif
                     </td>
                     <td>
-                        @php
-                            $agentReceiptFile = $expense->getRawOriginal('image_agent_expenses');
-                            $agentReceiptUrl = filled($agentReceiptFile)
-                                ? asset('Admin/images/expenses/' . $agentReceiptFile)
-                                : null;
-                        @endphp
-                        @if($agentReceiptUrl)
-                            <a href="{{ $agentReceiptUrl }}" target="_blank" rel="noopener" style="display: inline-block;">
-                                <img src="{{ $agentReceiptUrl }}" alt="Receipt"
-                                     style="max-width: 80px; max-height: 80px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 2px solid #e0e0e0;"
-                                     onmouseover="this.style.borderColor='#007bff'"
-                                     onmouseout="this.style.borderColor='#e0e0e0'">
-                            </a>
+                        @if(count($receiptUrls) > 0)
+                            <div class="d-flex flex-wrap" style="gap: 4px; max-width: 160px;">
+                                @foreach($receiptUrls as $agentReceiptUrl)
+                                    <a href="{{ $agentReceiptUrl }}" target="_blank" rel="noopener" style="display: inline-block;">
+                                        <img src="{{ $agentReceiptUrl }}" alt="Receipt"
+                                             style="max-width: 80px; max-height: 80px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 2px solid #e0e0e0;"
+                                             onmouseover="this.style.borderColor='#007bff'"
+                                             onmouseout="this.style.borderColor='#e0e0e0'">
+                                    </a>
+                                @endforeach
+                            </div>
                         @else
                             <span class="text-muted">{{ __('admin.no_receipt_image') }}</span>
                         @endif
                     </td>
+                    <td class="js-expense-review-status">
+                        @if($awaitsReview)
+                            <span class="badge badge-warning">
+                                <i class="fas fa-clock"></i> بانتظار المراجعة
+                            </span>
+                        @else
+                            <span class="badge badge-success">
+                                <i class="fas fa-check-circle"></i> معتمد
+                            </span>
+                        @endif
+                    </td>
                     <td>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2 js-expense-actions">
+                            @if ($awaitsReview && $expense->agent_id)
+                                <button type="button"
+                                        class="btn btn-sm btn-success"
+                                        title="اعتماد الإيصال وخصم العهدة"
+                                        onclick="bookingApproveExpense('{{ $expense->id }}', '{{ $expense->version }}')">
+                                    <i class="fas fa-check"></i> موافقة
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-danger"
+                                        title="رفض وإلغاء الإيصال"
+                                        onclick="bookingRejectExpense('{{ $expense->id }}', '{{ $expense->version }}')">
+                                    <i class="fas fa-times"></i> رفض
+                                </button>
+                            @elseif (! $awaitsReview && $expense->agent_id && ! $expense->booking_service_id)
+                                <button type="button"
+                                        class="btn btn-sm btn-light-warning"
+                                        title="إرجاع للمراجعة"
+                                        onclick="bookingUnreviewExpense('{{ $expense->id }}', '{{ $expense->version }}')">
+                                    <i class="fas fa-undo"></i> إرجاع
+                                </button>
+                            @endif
                             @if (auth()->user()->hasPermissionTo('services.update') && isset($booking) && ! $hiddenFromInvoice)
                                 <a href="{{ route('booking-agent-expenses.edit', ['booking' => $booking->id, 'agent_expense' => $expense->id]) }}"
                                    class="btn btn-icon btn-light btn-hover-primary btn-sm"
@@ -166,7 +207,7 @@
                                     onclick="agentExpenseHideFromInvoice(event, '{{ $booking->id }}', '{{ $expense->id }}')">
                                     <i class="fas fa-eye-slash text-warning"></i>
                                 </button>
-                            @elseif (auth()->user()->hasPermissionTo('services.delete') && ! ($booking->invoice ?? null))
+                            @elseif (auth()->user()->hasPermissionTo('services.delete') && ! ($booking->invoice ?? null) && ! $awaitsReview)
                                 <button type="button" class="btn btn-icon btn-light btn-hover-danger btn-sm"
                                     onclick="agentExpenseDelete(event, '{{ $expense->id }}')">
                                     <i class="fas fa-trash text-danger"></i>
@@ -199,6 +240,9 @@
                     </td>
                     <td>
                         <span class="text-muted">{{ __('admin.no_receipt_image') }}</span>
+                    </td>
+                    <td>
+                        <span class="text-muted">—</span>
                     </td>
                     <td>
                         <div class="d-flex gap-2">
@@ -366,6 +410,7 @@
                 if (result.isConfirmed) {
                     var url = "{{ route('expenses.destroy', ':id') }}".replace(':id', id);
                     var token = '{{ csrf_token() }}';
+                    var version = $('#agent_expense_' + id).attr('data-expense-version');
 
                     $.ajaxSetup({
                         headers: {
@@ -376,6 +421,7 @@
                     $.ajax({
                         url: url,
                         type: 'DELETE',
+                        data: version ? { version: version } : {},
                         success: function(response) {
                             $('#agent_expense_' + id).remove();
                             Swal.fire({
@@ -400,6 +446,145 @@
                         }
                     });
                 }
+            });
+        }
+
+        function bookingExpenseAjaxHeaders() {
+            $.ajaxSetup({
+                headers: {
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest',
+                }
+            });
+        }
+
+        function bookingMarkExpenseApproved(id, nextVersion) {
+            var $row = $('#agent_expense_' + id);
+            if (!$row.length) return;
+            nextVersion = nextVersion || ((parseInt($row.attr('data-expense-version'), 10) || 0) + 1);
+            $row.attr('data-expense-version', nextVersion);
+            $row.find('.js-expense-review-status').html(
+                '<span class="badge badge-success"><i class="fas fa-check-circle"></i> معتمد</span>'
+            );
+            var $actions = $row.find('.js-expense-actions');
+            $actions.find('button.btn-success, button.btn-danger').remove();
+            if (!$actions.find('button.btn-light-warning').length) {
+                $actions.prepend(
+                    '<button type="button" class="btn btn-sm btn-light-warning" title="إرجاع للمراجعة"' +
+                    ' onclick="bookingUnreviewExpense(\'' + id + '\', \'' + nextVersion + '\')">' +
+                    '<i class="fas fa-undo"></i> إرجاع</button>'
+                );
+            }
+        }
+
+        function bookingApproveExpense(id, version) {
+            Swal.fire({
+                title: 'تأكيد الموافقة؟',
+                text: 'سيتم اعتماد الإيصال وخصم العهدة وإخفاؤه من شاشة المندوب.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'موافقة',
+                cancelButtonText: "{{ __('alerts.cancel') }}",
+                buttonsStyling: false,
+                customClass: {
+                    confirmButton: 'btn btn-success mx-1',
+                    cancelButton: 'btn btn-secondary mx-1',
+                },
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+                bookingExpenseAjaxHeaders();
+                $.ajax({
+                    url: '{{ route("expenses.approve", ":id") }}'.replace(':id', id),
+                    type: 'POST',
+                    success: function () {
+                        bookingMarkExpenseApproved(id, (parseInt(version, 10) || 0) + 1);
+                        Swal.fire({ title: "{{ __('alerts.done') }}", icon: 'success', showConfirmButton: false, timer: 1500 });
+                    },
+                    error: function (xhr) {
+                        Swal.fire({
+                            title: "{{ __('alerts.error') }}",
+                            text: xhr.responseJSON?.message || "{{ __('alerts.error_occurred') }}",
+                            icon: 'error',
+                        });
+                    }
+                });
+            });
+        }
+
+        function bookingRejectExpense(id, version) {
+            Swal.fire({
+                title: 'رفض الإيصال؟',
+                text: "سيتم إلغاء الإيصال وإرجاع قيمته إلى عهدة المندوب. {{ __('alerts.not_revert_information') }}",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'رفض',
+                cancelButtonText: "{{ __('alerts.cancel') }}",
+                buttonsStyling: false,
+                customClass: {
+                    confirmButton: 'btn btn-danger mx-1',
+                    cancelButton: 'btn btn-secondary mx-1',
+                },
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+                bookingExpenseAjaxHeaders();
+                $.ajax({
+                    url: '{{ route("expenses.destroy", ":id") }}'.replace(':id', id),
+                    data: { version: version },
+                    type: 'DELETE',
+                    success: function () {
+                        $('#agent_expense_' + id).fadeOut(200, function () { $(this).remove(); });
+                        Swal.fire({ title: "{{ __('alerts.done') }}", icon: 'success', showConfirmButton: false, timer: 1500 });
+                    },
+                    error: function (xhr) {
+                        Swal.fire({
+                            title: "{{ __('alerts.error') }}",
+                            text: xhr.responseJSON?.message || "{{ __('alerts.error_occurred') }}",
+                            icon: 'error',
+                        });
+                    }
+                });
+            });
+        }
+
+        function bookingUnreviewExpense(id, version) {
+            Swal.fire({
+                title: 'إرجاع للمراجعة؟',
+                text: 'الإيصال سيفضل موجوداً ويرجع لحالة بانتظار المراجعة، وتُعاد قيمته للعهدة إن كانت خُصمت.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'إرجاع للمراجعة',
+                cancelButtonText: "{{ __('alerts.cancel') }}",
+                buttonsStyling: false,
+                customClass: {
+                    confirmButton: 'btn btn-warning mx-1',
+                    cancelButton: 'btn btn-secondary mx-1',
+                },
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+                bookingExpenseAjaxHeaders();
+                $.ajax({
+                    url: '{{ route("expenses.unreview", ":id") }}'.replace(':id', id),
+                    type: 'POST',
+                    data: { version: version },
+                    success: function (res) {
+                        Swal.fire({
+                            title: "{{ __('alerts.done') }}",
+                            text: res.message || '',
+                            icon: 'success',
+                            showConfirmButton: false,
+                            timer: 1200,
+                        }).then(function () {
+                            window.location.reload();
+                        });
+                    },
+                    error: function (xhr) {
+                        Swal.fire({
+                            title: "{{ __('alerts.error') }}",
+                            text: xhr.responseJSON?.message || "{{ __('alerts.error_occurred') }}",
+                            icon: 'error',
+                        });
+                    }
+                });
             });
         }
     </script>

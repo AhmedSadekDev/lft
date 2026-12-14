@@ -128,25 +128,49 @@ class EInvoiceExportService
                 return null;
             }
 
-            $beforeTax = (float) ($invoice->invoice_total_before_tax ?? 0);
             $vat = (float) ($invoice->value_added_tax_amount ?? 0);
             $salesTax = (float) ($invoice->sales_tax_amount ?? 0);
             $discount = (float) ($invoice->discount_amount ?? 0);
-            $total = (float) ($invoice->invoice_total_after_tax ?? ($beforeTax + $vat));
-            $paid = (float) ($invoice->invoicePayments?->sum('value') ?? 0);
+
+            $sectionTotals = ['tax' => 0.0, 'receipt' => 0.0, 'additional' => 0.0, 'commercial_discount' => 0.0, 'commercial_addition' => 0.0];
+            try {
+                $sectionTotals = app(InvoicePrintBuilder::class)->getInvoiceSectionTotals($invoice);
+            } catch (\Throwable $e) {
+                // Keep zeros if print builder cannot resolve this invoice.
+            }
+
+            // Grand total matches printed papers / statement (I+R+S ± commercial adj), not tax paper alone.
+            $total = round(
+                (float) ($sectionTotals['tax'] ?? 0)
+                + (float) ($sectionTotals['receipt'] ?? 0)
+                + (float) ($sectionTotals['additional'] ?? 0)
+                - (float) ($sectionTotals['commercial_discount'] ?? 0)
+                + (float) ($sectionTotals['commercial_addition'] ?? 0),
+                2
+            );
+            if ($total <= 0) {
+                $total = $invoice->receivableTotal();
+            }
+            $beforeTax = round(
+                max(0, $total - $vat + $salesTax - $invoice->commercialAdjustmentSigned()),
+                2
+            );
+            if ($beforeTax <= 0) {
+                $beforeTax = $invoice->receivableBeforeTax();
+            }
+
+            $paidBuckets = \App\Support\CompanyCurrencyLedger::invoicePaid($invoice);
+            $paid = round(
+                ($paidBuckets[\App\Support\InvoiceCurrency::EGP] ?? 0)
+                + ($paidBuckets[\App\Support\InvoiceCurrency::USD] ?? 0),
+                2
+            );
 
             if (! empty($excelOptions['credit_note_negative']) && $total < 0) {
                 $total = -abs($total);
             }
 
             $docType = $this->documentTypeLabel($booking?->type_of_action);
-
-            $sectionTotals = ['tax' => 0.0, 'receipt' => 0.0, 'additional' => 0.0];
-            try {
-                $sectionTotals = app(InvoicePrintBuilder::class)->getInvoiceSectionTotals($invoice);
-            } catch (\Throwable $e) {
-                // Keep zeros if print builder cannot resolve this invoice.
-            }
 
             return [
                 'invoice' => $invoice,

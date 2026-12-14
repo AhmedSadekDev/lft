@@ -108,9 +108,26 @@
                     <tbody>
                         @forelse($invoices as $invoice)
                             @php
-                                $beforeTax = (float) ($invoice->invoice_total_before_tax ?? 0);
-                                $total = (float) ($invoice->invoice_total_after_tax ?? $beforeTax);
-                                $paid = (float) ($invoice->invoicePayments->sum('value') ?? 0);
+                                // الإجمالي = I + R + S (± خصم/إضافة) زي الطباعة والسداد — مش ورقة الضريبة فقط.
+                                try {
+                                    $print = app(\App\Services\InvoicePrintBuilder::class)->build($invoice);
+                                    $beforeTax = round(
+                                        (float) ($print['tax']['subtotal'] ?? 0)
+                                        + (float) ($print['receipt']['subtotal'] ?? 0)
+                                        + (float) ($print['additional']['subtotal'] ?? 0),
+                                        2
+                                    );
+                                    $total = round((float) ($print['combined_total'] ?? 0), 2);
+                                } catch (\Throwable $e) {
+                                    $beforeTax = $invoice->receivableBeforeTax();
+                                    $total = $invoice->receivableTotal();
+                                }
+                                $paidBuckets = \App\Support\CompanyCurrencyLedger::invoicePaid($invoice);
+                                $paid = round(
+                                    ($paidBuckets[\App\Support\InvoiceCurrency::EGP] ?? 0)
+                                    + ($paidBuckets[\App\Support\InvoiceCurrency::USD] ?? 0),
+                                    2
+                                );
                                 $remaining = round($total - $paid, 2);
                             @endphp
                             <tr>
@@ -129,10 +146,12 @@
                                 <td>{{ number_format($total, 2) }}</td>
                                 <td>{{ number_format($paid, 2) }}</td>
                                 <td>
-                                    @if($remaining > 0)
+                                    @if($remaining > 0.009)
                                         <span class="text-warning font-weight-bold">{{ number_format($remaining, 2) }}</span>
+                                    @elseif($remaining < -0.009)
+                                        <span class="text-info font-weight-bold" title="مسدد بزيادة">{{ number_format($remaining, 2) }}</span>
                                     @else
-                                        <span class="text-success font-weight-bold">{{ number_format($remaining, 2) }}</span>
+                                        <span class="text-success font-weight-bold">0.00</span>
                                     @endif
                                 </td>
                                 <td>

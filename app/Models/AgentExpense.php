@@ -191,6 +191,27 @@ class AgentExpense extends Model
             ->whereDoesntHave('delivery_policy', fn ($q) => $q->where('is_settled', 1));
     }
 
+    /** Whether this receipt still needs dashboard custody review. */
+    public function isAwaitingDashboardReview(): bool
+    {
+        if ($this->booking_service_id) {
+            return false;
+        }
+        if ((int) ($this->admin_approval ?? 0) === 1 || $this->reviewed_at !== null) {
+            return false;
+        }
+        if ($this->relationLoaded('delivery_policy')) {
+            return ! ((int) ($this->delivery_policy?->is_settled ?? 0) === 1);
+        }
+        if ($this->delivery_policy_id) {
+            return ! $this->delivery_policy()
+                ->where('is_settled', 1)
+                ->exists();
+        }
+
+        return true;
+    }
+
     /**
      * إيصالات التطبيق الظاهرة للمندوب وبانتظار الاعتماد.
      * تبقى قابلة للتعديل حتى markReviewed — لا تختفي بعد منتصف الليل ولا بإقفال إيصالات المرحلة.

@@ -32,9 +32,23 @@ class CarController extends Controller
             $query->searchListing($request->search);
         }
 
-        $cars = $query->orderBy('id', 'desc')->paginate(15)->withQueryString();
+        $sort = (string) $request->get('sort', 'id');
+        $dir = strtolower((string) $request->get('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
-        return view('admin.cars.index', compact('cars'));
+        if ($sort === 'last_trip') {
+            // ترتيب حسب تاريخ آخر بوليصة/نقلة للسيارة
+            $query->orderByRaw(
+                '(SELECT MAX(COALESCE(`date`, DATE(`created_at`)))
+                  FROM `delivery_policies`
+                  WHERE `delivery_policies`.`car_id` = `cars`.`id`) '.$dir
+            )->orderBy('id', 'desc');
+        } else {
+            $query->orderBy('id', $dir);
+        }
+
+        $cars = $query->paginate(15)->withQueryString();
+
+        return view('admin.cars.index', compact('cars', 'sort', 'dir'));
     }
     /**
      * Show the form for creating a new resource.

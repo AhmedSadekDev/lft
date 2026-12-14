@@ -33,7 +33,9 @@ class EInvoiceController extends Controller
             'booking.company',
             'booking.factory',
             'booking.employee',
-            'booking.bookingServices.service',
+            'booking.bookingContainers',
+            'booking.bookingServices.service.serviceCategory',
+            'booking.expenses.service.serviceCategory',
             'invoicePayments',
         ]);
         $this->exportService->applyLocalFilters($query, $request->only([

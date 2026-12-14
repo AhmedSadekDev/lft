@@ -20,11 +20,65 @@ class ShipmentController extends Controller
 
     public function __construct()
     {
-        $this->middleware('permission:shipments.index')->only('index');
+        $this->middleware('permission:shipments.index')->only(['index', 'all']);
         $this->middleware('permission:shipments.create')->only(['create', 'store']);
         $this->middleware('permission:shipments.update|shipments.udpate')->only(['edit', 'update']);
         $this->middleware('permission:shipments.delete')->only('destroy');
     }
+
+    /**
+     * All cars' delivery policies in one table (same columns as per-car page + car/driver).
+     */
+    public function all(Request $request)
+    {
+        $shipments = DeliveryPolicy::query()
+            ->whereNotNull('car_id')
+            ->with([
+                'car:id,car_number',
+                'driver:id,name',
+                'money_transfer',
+                'extraExpenses',
+                'payingCars',
+                'booking_containers.departure',
+                'booking_containers.loading',
+                'booking_containers.aging',
+            ]);
+
+        if ($request->filled('date_from')) {
+            $shipments->where(function ($q) use ($request) {
+                $q->whereDate('date', '>=', $request->date_from)
+                    ->orWhere(function ($q2) use ($request) {
+                        $q2->whereNull('date')->whereDate('created_at', '>=', $request->date_from);
+                    });
+            });
+        }
+
+        if ($request->filled('date_to')) {
+            $shipments->where(function ($q) use ($request) {
+                $q->whereDate('date', '<=', $request->date_to)
+                    ->orWhere(function ($q2) use ($request) {
+                        $q2->whereNull('date')->whereDate('created_at', '<=', $request->date_to);
+                    });
+            });
+        }
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->search);
+            $shipments->where(function ($q) use ($search) {
+                $q->whereHas('car', fn ($c) => $c->where('car_number', 'like', "%{$search}%"))
+                    ->orWhereHas('driver', fn ($d) => $d->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('booking_containers', fn ($bc) => $bc->where('container_no', 'like', "%{$search}%"));
+            });
+        }
+
+        $shipments = $shipments
+            ->orderByRaw('COALESCE(`date`, DATE(`created_at`)) DESC')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('admin.shipments.all', compact('shipments'));
+    }
+
     public function index(Request $request, $id)
     {
         $car = Car::findOrfail($id);
@@ -116,8 +170,10 @@ class ShipmentController extends Controller
 
     public function export(Request $request)
     {
-
-        return Excel::download(new ShipmentExport($request->from, $request->to, $request->car_id), 'shipments.xlsx');
+        return Excel::download(
+            new ShipmentExport($request->from, $request->to, $request->car_id),
+            'shipments.xlsx'
+        );
     }
 
     public function create($id)

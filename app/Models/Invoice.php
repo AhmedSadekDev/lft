@@ -373,4 +373,32 @@ class Invoice extends Model
         return $this->isAdditionAdjustment() ? 'إضافة' : 'خصم';
     }
 
+    /**
+     * Grand receivable (I + R/S services ± commercial adjustment) from stored invoice fields.
+     * Not the tax-paper-only total (`invoice_total_after_tax`).
+     */
+    public function receivableTotal(): float
+    {
+        return round(
+            (float) ($this->invoice_total_before_tax ?? 0)
+            + (float) ($this->taxed_services_total_before_vat ?? 0)
+            + (float) ($this->untaxed_services_total_before_vat ?? 0)
+            + (float) ($this->value_added_tax_amount ?? 0)
+            - (float) ($this->sales_tax_amount ?? 0)
+            + (float) $this->commercialAdjustmentSigned(),
+            2
+        );
+    }
+
+    /** Subtotal before VAT of tax paper + attached service lines (for list "قبل الضريبة"). */
+    public function receivableBeforeTax(): float
+    {
+        return round(
+            (float) ($this->invoice_total_before_tax ?? 0)
+            + (float) ($this->taxed_services_total_before_vat ?? 0)
+            + (float) ($this->untaxed_services_total_before_vat ?? 0),
+            2
+        );
+    }
+
 }

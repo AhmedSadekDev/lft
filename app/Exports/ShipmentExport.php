@@ -11,7 +11,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
 {
     protected $from, $to, $id;
 
-    public function __construct($from = null, $to = null, $id)
+    public function __construct($from = null, $to = null, $id = null)
     {
         $this->from = $from;
         $this->to = $to;
@@ -23,7 +23,22 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
      */
     public function collection()
     {
-        $query = DeliveryPolicy::where('car_id', $this->id)->with(['car', 'booking_containers.departure', 'booking_containers.loading', 'booking_containers.aging', 'money_transfer', 'extraExpenses', 'payingCars']);
+        $query = DeliveryPolicy::query()
+            ->whereNotNull('car_id')
+            ->with([
+                'car',
+                'driver',
+                'booking_containers.departure',
+                'booking_containers.loading',
+                'booking_containers.aging',
+                'money_transfer',
+                'extraExpenses',
+                'payingCars',
+            ]);
+
+        if ($this->id) {
+            $query->where('car_id', $this->id);
+        }
 
         // تطبيق الفلترة حسب التواريخ
         if ($this->from && $this->to) {
@@ -52,6 +67,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
             return [
                 'id' => $deliveryPolicy->id,
                 'car_number' => $carNumber,
+                'driver_name' => $deliveryPolicy->driver->name ?? '',
                 'container_no' => $containerNumbers,
                 'date' => $deliveryPolicy->date,
                 'costing' => $cost,
@@ -70,6 +86,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
         return [
             '#',
             __('admin.car_number'),
+            'اسم السائق',
             __('admin.container_no'),
             'تاريخ النقلة',
             __('admin.costing'),
@@ -78,7 +95,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
             __('the_payer'),
             __('admin.departure'),
             __('admin.loading'),
-            __('admin.aging')
+            __('admin.aging'),
         ];
     }
 }

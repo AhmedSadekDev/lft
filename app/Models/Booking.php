@@ -39,7 +39,14 @@ class Booking extends Model
             'expenses',
             AgentExpense::forBooking($this->id)
                 ->standaloneFromBookingService()
-                ->with(['service.serviceCategory', 'agent', 'bookingService.agent', 'bookingService.creator'])
+                ->with([
+                    'service.serviceCategory',
+                    'agent',
+                    'bookingService.agent',
+                    'bookingService.creator',
+                    'delivery_policy:id,is_settled',
+                    'images',
+                ])
                 ->orderBy('id')
                 ->get()
         );
@@ -363,19 +370,51 @@ class Booking extends Model
     {
         // Search filter
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('booking_number', 'like', '%' . $search . '%')
-                    ->orWhere('public_code', 'like', '%' . $search . '%')
-                    ->orWhere('employee_name', 'like', '%' . $search . '%')
-                    ->orWhereHas('bookingContainers', function($container) use($search){
-                        $container->where('container_no', 'like', '%' . $search . '%');
+            // Normalize copy/paste noise: ZWSP, NBSP, collapsed whitespace.
+            $search = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', (string) $request->search);
+            $search = preg_replace('/\s+/u', ' ', str_replace("\xC2\xA0", ' ', $search ?? ''));
+            $search = trim((string) $search);
+            $like = static fn (string $value): string => '%'.addcslashes($value, '%_\\').'%';
+            $searchCompact = str_replace(' ', '', $search);
+            $tokens = array_values(array_filter(
+                preg_split('/\s+/u', $search) ?: [],
+                static fn ($t) => mb_strlen((string) $t) >= 2
+            ));
+
+            $query->where(function ($q) use ($search, $searchCompact, $tokens, $like) {
+                $q->where('booking_number', 'like', $like($search))
+                    ->orWhere('public_code', 'like', $like($search))
+                    ->orWhere('employee_name', 'like', $like($search))
+                    ->orWhere('certificate_number', 'like', $like($search))
+                    ->orWhereHas('bookingContainers', function ($container) use ($search, $like) {
+                        $container->where('container_no', 'like', $like($search));
                     })
-                    ->orWhereHas('factory', function($factory) use($search){
-                        $factory->where('name', 'like', '%' . $search . '%');
+                    ->orWhereHas('factory', function ($factory) use ($search, $like) {
+                        $factory->where('name', 'like', $like($search));
                     })
-                    ->orWhereHas('invoice', function($invoice) use($search){
-                        $invoice->where('invoice_number', 'like', '%' . $search . '%');
+                    ->orWhereHas('invoice', function ($invoice) use ($search, $like) {
+                        $invoice->where('invoice_number', 'like', $like($search));
+                    })
+                    ->orWhereHas('company', function ($company) use ($search, $searchCompact, $tokens, $like) {
+                        $company->where(function ($cq) use ($search, $searchCompact, $tokens, $like) {
+                            $cq->where('name', 'like', $like($search))
+                                ->orWhere('tax_no', 'like', $like($search))
+                                ->orWhere('email', 'like', $like($search))
+                                ->orWhere('phone', 'like', $like($search));
+
+                            if ($searchCompact !== '' && $searchCompact !== $search) {
+                                $cq->orWhereRaw("REPLACE(REPLACE(`name`, ' ', ''), '\t', '') LIKE ?", [$like($searchCompact)]);
+                            }
+
+                            // Soft match: all meaningful tokens appear in the company name (order-independent).
+                            if (count($tokens) >= 2) {
+                                $cq->orWhere(function ($tokenQuery) use ($tokens, $like) {
+                                    foreach ($tokens as $token) {
+                                        $tokenQuery->where('name', 'like', $like((string) $token));
+                                    }
+                                });
+                            }
+                        });
                     });
             });
         }

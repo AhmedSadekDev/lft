@@ -240,13 +240,17 @@ class AccountController extends Controller
                     continue;
                 }
 
-                $invoiceObj = Invoice::with([
-                    'booking.bookingContainers',
-                    'booking.bookingServices.service.serviceCategory',
-                    'booking.expenses.service.serviceCategory',
-                    'booking.employee',
-                    'invoicePayments',
-                ])->find($invoiceId);
+                // Reuse the already-eager-loaded invoice from getInvoicesInPeriod when present.
+                $invoiceObj = is_array($invoice) ? ($invoice['model'] ?? null) : null;
+                if (! $invoiceObj instanceof Invoice) {
+                    $invoiceObj = Invoice::with([
+                        'booking.bookingContainers',
+                        'booking.bookingServices.service.serviceCategory',
+                        'booking.expenses.service.serviceCategory',
+                        'booking.employee',
+                        'invoicePayments',
+                    ])->find($invoiceId);
+                }
 
                 if (!$invoiceObj) {
                     continue;
@@ -1820,15 +1824,13 @@ class AccountController extends Controller
     {
         $invoiceBuckets = CompanyCurrencyLedger::zero();
 
+        // Carried-forward uses stored invoice totals only — keep the query light.
         $invoices = $company->bookings()
             ->whereHas('invoice', function ($query) use ($fromDate) {
                 $query->whereDate('created_at', '<', $fromDate);
             })
             ->with([
                 'invoice.invoicePayments',
-                'bookingContainers',
-                'bookingServices',
-                'expenses',
             ])
             ->get();
 
@@ -1946,8 +1948,9 @@ class AccountController extends Controller
             ->with([
                 'invoice.invoicePayments',
                 'bookingContainers',
-                'bookingServices',
-                'expenses',
+                'bookingServices.service.serviceCategory',
+                'expenses.service.serviceCategory',
+                'employee',
             ])
             ->orderBy('created_at', 'desc')
             ->get()
@@ -1963,6 +1966,7 @@ class AccountController extends Controller
 
                 return [
                     'id' => $invoice->id,
+                    'model' => $invoice,
                     'invoice_number' => $invoice->invoice_number,
                     'booking_number' => $booking->booking_number,
                     'date' => $invoice->created_at,
@@ -2022,24 +2026,13 @@ class AccountController extends Controller
     }
 
     /**
-     * حساب المبلغ الإجمالي للفاتورة — نفس مصدر أوراق الطباعة (I+R+S ± خصم/إضافة).
+     * إجمالي الفاتورة للرصيد/الكشف — من الحقول المحفوظة (سريع).
+     * أسطر I/R/S التفصيلية تُبنى من InvoicePrintBuilder مرة واحدة عند الحاجة فقط.
      */
     private function calculateInvoiceTotal($invoice)
     {
-        if ($invoice instanceof Invoice) {
-            $booking = $invoice->relationLoaded('booking')
-                ? $invoice->booking
-                : $invoice->booking()->with([
-                    'bookingContainers',
-                    'bookingServices.service.serviceCategory',
-                    'expenses.service.serviceCategory',
-                ])->first();
-
-            if ($booking) {
-                $invoice->setRelation('booking', $booking);
-
-                return round((float) app(InvoicePrintBuilder::class)->build($invoice)['combined_total'], 2);
-            }
+        if ($invoice instanceof Invoice && method_exists($invoice, 'receivableTotal')) {
+            return $invoice->receivableTotal();
         }
 
         $invoiceTotalBeforeTax = $invoice->invoice_total_before_tax ?? 0;
@@ -2088,13 +2081,11 @@ class AccountController extends Controller
         $invoiceBuckets = CompanyCurrencyLedger::zero();
         $paidBuckets = CompanyCurrencyLedger::zero();
 
+        // Stored invoice fields only — no print rebuild / deep booking graphs.
         $invoices = $company->bookings()
             ->whereHas('invoice')
             ->with([
                 'invoice.invoicePayments',
-                'bookingContainers',
-                'bookingServices',
-                'expenses',
             ])
             ->get();
 
@@ -2103,7 +2094,6 @@ class AccountController extends Controller
             if (! $invoice) {
                 continue;
             }
-            $invoice->setRelation('booking', $booking);
             $invoiceBuckets = CompanyCurrencyLedger::add(
                 $invoiceBuckets,
                 CompanyCurrencyLedger::invoiceTotals($invoice, fn ($inv) => $this->calculateInvoiceTotal($inv))
