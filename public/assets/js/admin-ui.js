@@ -346,6 +346,22 @@
         return !!$.data(sel, 'selectpicker');
     };
 
+    // bootstrap-select 1.14 uses <input type="search">. Chromium clears type=search
+    // when the menu node is detached/re-parented during filtering — so char #1 vanishes
+    // before char #2. Force type=text and patch refresh to restore the query.
+    var hardenSearchBox = function (input) {
+        if (!input || input.tagName !== 'INPUT') return;
+        if (input.type === 'search') {
+            try { input.type = 'text'; } catch (e) { input.setAttribute('type', 'text'); }
+        }
+        input.setAttribute('autocomplete', 'off');
+    };
+
+    var hardenSearchBoxes = function (root) {
+        var scope = root && root.querySelectorAll ? root : document;
+        scope.querySelectorAll('.bs-searchbox input').forEach(hardenSearchBox);
+    };
+
     // refresh() rebuilds the widget and wipes the live-search input (only the next
     // keystroke survives). Never refresh while any search box is focused or a menu is open.
     var isLiveSearchFocused = function () {
@@ -367,6 +383,40 @@
         var active = document.activeElement;
         return !!(active && active.closest && active.closest('.bootstrap-select') === wrap);
     };
+
+    if ($.fn.selectpicker.Constructor && $.fn.selectpicker.Constructor.prototype) {
+        var pickerProto = $.fn.selectpicker.Constructor.prototype;
+        if (!pickerProto._lftRefreshPatched) {
+            var originalRefresh = pickerProto.refresh;
+            pickerProto.refresh = function () {
+                var searchVal = '';
+                var hadFocus = false;
+                if (this.$searchbox && this.$searchbox.length) {
+                    searchVal = this.$searchbox[0].value || '';
+                    hadFocus = document.activeElement === this.$searchbox[0];
+                }
+                var result = originalRefresh.apply(this, arguments);
+                hardenSearchBoxes(this.$newElement && this.$newElement[0]);
+                hardenSearchBoxes(document.body);
+                if (searchVal && this.$searchbox && this.$searchbox.length) {
+                    if (this.$searchbox[0].value !== searchVal) {
+                        this.$searchbox[0].value = searchVal;
+                        try { this.$searchbox.trigger('input'); } catch (e) { /* ignore */ }
+                    }
+                    if (hadFocus) {
+                        this.$searchbox.trigger('focus');
+                        try {
+                            var el = this.$searchbox[0];
+                            var len = el.value.length;
+                            el.setSelectionRange(len, len);
+                        } catch (e2) { /* ignore */ }
+                    }
+                }
+                return result;
+            };
+            pickerProto._lftRefreshPatched = true;
+        }
+    }
 
     var addSearchTokens = function (sel) {
         var added = false;
@@ -414,6 +464,8 @@
         }
         addSearchTokens(sel);
         $(sel).selectpicker();
+        hardenSearchBoxes(sel.parentNode);
+        hardenSearchBoxes(document.body);
     };
 
     var isTitleOption = function (node) {
@@ -483,9 +535,27 @@
         observer.observe(document.body, OBSERVE_OPTIONS);
     };
 
-    $(document).on('shown.bs.select', 'select', function () {
+    $(document).on('shown.bs.select loaded.bs.select refreshed.bs.select', 'select', function () {
         this.setAttribute('data-lft-select-open', '1');
+        hardenSearchBoxes($(this).closest('.bootstrap-select')[0]);
+        hardenSearchBoxes(document.body);
     });
+
+    // Capture the query before bootstrap-select's handler; restore if type=search
+    // (or menu re-parent) wiped the input during createView/setMenuSize.
+    document.addEventListener('input', function (e) {
+        var input = e.target;
+        if (!input || !input.closest || !input.closest('.bs-searchbox')) return;
+        hardenSearchBox(input);
+        var q = input.value;
+        if (!q) return;
+        requestAnimationFrame(function () {
+            if (!input.isConnected) return;
+            if (input.value === q) return;
+            input.value = q;
+            try { input.setSelectionRange(q.length, q.length); } catch (err) { /* ignore */ }
+        });
+    }, true);
 
     // Apply any deferred refreshes once the searchable dropdown closes.
     $(document).on('hidden.bs.select', 'select', function () {

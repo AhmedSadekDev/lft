@@ -128,7 +128,7 @@
 </script>
 
 @stack('js')
-<script src="{{ asset('assets/js/admin-ui.js') }}?v=5o"></script>
+<script src="{{ asset('assets/js/admin-ui.js') }}?v=5q"></script>
 
 <!--end::Page Scripts-->
 </body>
