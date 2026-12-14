@@ -335,7 +335,8 @@
         '.swal2-popup select'
     ].join(', ');
     var SKIP_CLOSEST = '.swal2-container, .swal2-popup, .swal2-actions';
-    var OBSERVE_OPTIONS = { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'selected'] };
+    // Do not watch `selected`: live-search / highlight can flicker it and force refresh mid-typing.
+    var OBSERVE_OPTIONS = { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] };
     var pendingRoots = [];
     var pendingRefresh = [];
     var flushQueued = false;
@@ -345,13 +346,24 @@
         return !!$.data(sel, 'selectpicker');
     };
 
-    // While the live-search box is focused / dropdown is open, refresh() destroys the
-    // input and leaves only the first typed character — skip refresh until it closes.
+    // refresh() rebuilds the widget and wipes the live-search input (only the next
+    // keystroke survives). Never refresh while any search box is focused or a menu is open.
+    var isLiveSearchFocused = function () {
+        var active = document.activeElement;
+        return !!(active && active.closest && active.closest('.bs-searchbox'));
+    };
+
     var isSelectpickerBusy = function (sel) {
+        if (isLiveSearchFocused()) return true;
         if (!sel || !sel.closest) return false;
+        if (sel.getAttribute('data-lft-select-open') === '1') return true;
         var wrap = sel.closest('.bootstrap-select');
         if (!wrap) return false;
         if (wrap.classList.contains('show') || wrap.classList.contains('open')) return true;
+        var btn = wrap.querySelector('.dropdown-toggle, [data-toggle="dropdown"]');
+        if (btn && (btn.classList.contains('show') || btn.classList.contains('open'))) return true;
+        var menu = wrap.querySelector('.dropdown-menu');
+        if (menu && (menu.classList.contains('show') || menu.classList.contains('open'))) return true;
         var active = document.activeElement;
         return !!(active && active.closest && active.closest('.bootstrap-select') === wrap);
     };
@@ -449,10 +461,17 @@
                 enhanceSelect(this);
             });
         });
+        // If the user is mid-search, keep the queue and wait for hidden.bs.select.
+        if (isLiveSearchFocused()) {
+            refresh.forEach(function (sel) { queueOnce(pendingRefresh, sel); });
+            observer.takeRecords();
+            observer.observe(document.body, OBSERVE_OPTIONS);
+            return;
+        }
+
         refresh.forEach(function (sel) {
             if (!isEnhanced(sel)) return;
             if (isSelectpickerBusy(sel)) {
-                // Retry after the user finishes searching/selecting.
                 queueOnce(pendingRefresh, sel);
                 return;
             }
@@ -464,8 +483,13 @@
         observer.observe(document.body, OBSERVE_OPTIONS);
     };
 
+    $(document).on('shown.bs.select', 'select', function () {
+        this.setAttribute('data-lft-select-open', '1');
+    });
+
     // Apply any deferred refreshes once the searchable dropdown closes.
     $(document).on('hidden.bs.select', 'select', function () {
+        this.removeAttribute('data-lft-select-open');
         if (!isEnhanced(this)) return;
         queueOnce(pendingRefresh, this);
         queueFlush();
