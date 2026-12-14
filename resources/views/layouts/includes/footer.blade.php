@@ -21,7 +21,9 @@
 
 <script src="{{ asset('assets/js/jquery.dataTables.min.js') }}"></script>
 <script src="{{ asset('assets/js/dataTables.bootstrap4.min.js') }}"></script>
-<script src="{{ asset('assets/js/bootstrap-select.min.js') }}"></script>
+{{-- Do not load bootstrap-select.min.js (1.14-beta): it overwrites the stable 1.13
+     build already in plugins.bundle.js and mis-detects the open state under BS4, so
+     every keystroke re-clicks the toggle and wipes the live-search query. --}}
 <!-- =================== CDNs =================== -->
 {{-- <script src="https://kit.fontawesome.com/c0f4bce580.js" crossorigin="anonymous"></script> --}}
 <script src="{{ asset('assets/js/sweetalert.min.js') }}"></script>
@@ -128,7 +130,7 @@
 </script>
 
 @stack('js')
-<script src="{{ asset('assets/js/admin-ui.js') }}?v=5q"></script>
+<script src="{{ asset('assets/js/admin-ui.js') }}?v=5r"></script>
 
 <!--end::Page Scripts-->
 </body>

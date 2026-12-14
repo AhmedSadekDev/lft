@@ -557,6 +557,40 @@
         });
     }, true);
 
+    // 1.14-beta keydown treats the menu as closed (looks for BS3 .open) and re-triggers
+    // the toggle click, which clears the search box before the next character lands.
+    document.addEventListener('keydown', function (e) {
+        var input = e.target;
+        if (!input || !input.closest || !input.closest('.bs-searchbox')) return;
+        var k = e.which || e.keyCode || 0;
+        var printable = (k >= 48 && k <= 90) || (k >= 96 && k <= 105) || k === 32 || k === 229 || k === 0;
+        if (printable) {
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // Never wipe the live-search query when the toggle is clicked while the menu is open
+    // or while the search box is focused (plugin clears on every toggle click).
+    document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest && e.target.closest('.bootstrap-select > .dropdown-toggle, .bootstrap-select > button');
+        if (!btn) return;
+        var wrap = btn.closest('.bootstrap-select');
+        if (!wrap) return;
+        var open = wrap.classList.contains('show') || wrap.classList.contains('open')
+            || (wrap.querySelector('.dropdown-menu.show, .dropdown-menu.open'));
+        var search = wrap.querySelector('.bs-searchbox input');
+        if (!search) return;
+        if (open || document.activeElement === search || (search.value && isLiveSearchFocused())) {
+            var keep = search.value;
+            requestAnimationFrame(function () {
+                if (search.isConnected && keep && search.value !== keep) {
+                    search.value = keep;
+                    try { search.setSelectionRange(keep.length, keep.length); } catch (err) { /* ignore */ }
+                }
+            });
+        }
+    }, true);
+
     // Apply any deferred refreshes once the searchable dropdown closes.
     $(document).on('hidden.bs.select', 'select', function () {
         this.removeAttribute('data-lft-select-open');
