@@ -61,13 +61,22 @@
                     @endif
                 </td>
                 <td>
-                    @if(filled($service->getRawOriginal('image')) && $service->image)
-                        <a href="{{ $service->image }}" target="_blank" rel="noopener" style="display: inline-block;">
-                            <img src="{{ $service->image }}" alt="Receipt"
-                                 style="max-width: 80px; max-height: 80px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 2px solid #e0e0e0;"
-                                 onmouseover="this.style.borderColor='#007bff'"
-                                 onmouseout="this.style.borderColor='#e0e0e0'">
-                        </a>
+                    @php
+                        $serviceReceiptUrls = method_exists($service, 'allImageUrls')
+                            ? $service->allImageUrls()
+                            : ((filled($service->getRawOriginal('image')) && $service->image) ? [$service->image] : []);
+                    @endphp
+                    @if(count($serviceReceiptUrls) > 0)
+                        <div class="d-flex flex-wrap" style="gap: 4px; max-width: 160px;">
+                            @foreach($serviceReceiptUrls as $serviceReceiptUrl)
+                                <a href="{{ $serviceReceiptUrl }}" target="_blank" rel="noopener" style="display: inline-block;">
+                                    <img src="{{ $serviceReceiptUrl }}" alt="Receipt"
+                                         style="max-width: 80px; max-height: 80px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 2px solid #e0e0e0;"
+                                         onmouseover="this.style.borderColor='#007bff'"
+                                         onmouseout="this.style.borderColor='#e0e0e0'">
+                                </a>
+                            @endforeach
+                        </div>
                     @else
                         <span class="text-muted">{{ __('admin.no_receipt_image') }}</span>
                     @endif

@@ -106,10 +106,10 @@ class InvoicePdfBuilder
             'directionality' => 'rtl',
             'margin_left' => 10,
             'margin_right' => 10,
-            'margin_top' => 10,
-            'margin_bottom' => 12,
-            'margin_header' => 6,
-            'margin_footer' => 6,
+            'margin_top' => 8,
+            'margin_bottom' => 10,
+            'margin_header' => 4,
+            'margin_footer' => 4,
             'tempDir' => $tempDir,
         ]);
         // RTL for Arabic text; layout tables in the blade force direction:ltr with
@@ -117,6 +117,10 @@ class InvoicePdfBuilder
         $mpdf->SetDirectionality('rtl');
         $mpdf->SetTitle($this->buildFilename($invoice, false));
         $mpdf->showImageErrors = false;
+        // Allow long invoice line tables to split; keep-with-table was pushing
+        // the whole block to page 2 and leaving page 1 header-only / blank.
+        $mpdf->use_kwt = false;
+        $mpdf->shrink_tables_to_fit = 0;
         $mpdf->WriteHTML($html);
 
         $added = 0;

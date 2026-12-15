@@ -177,15 +177,52 @@ class OrderController extends Controller
                     'invoice_type' => $invoiceType,
                 ]);
 
-                $book = Booking::with([
+                $with = [
                     'bookingContainers.branch.factory',
+                    'bookingContainers.delivery_policies.driver',
+                    'bookingContainers.delivery_policies.car',
+                    'bookingContainers.departure',
+                    'bookingContainers.loading',
                     'company',
                     'factory',
                     'invoice',
                     'bookingServices.service.serviceCategory',
-                ])->findOrFail($id);
+                ];
+                if (ReeferOrderService::detailsTableReady()) {
+                    $with[] = 'bookingContainers.reeferDetail';
+                }
+                $book = Booking::with($with)->findOrFail($id);
 
-                $built = $builder->build($book, $company, $invoiceType, $formattedDateTime);
+                try {
+                    $built = $builder->build($book, $company, $invoiceType, $formattedDateTime);
+                } catch (\InvalidArgumentException $e) {
+                    $this->logEta('invoices.build_rejected', [
+                        'booking_id' => $book->id,
+                        'booking_number' => $book->booking_number,
+                        'message' => $e->getMessage(),
+                    ], 'warning');
+
+                    return $this->returnError(400, $e->getMessage());
+                }
+
+                $linesCount = count($built['invoiceData']['invoiceLines'] ?? []);
+                $totalAmount = (float) ($built['invoiceData']['totalAmount'] ?? 0);
+
+                if ($linesCount === 0 || $totalAmount <= 0) {
+                    $this->logEta('invoices.empty_payload', [
+                        'booking_id' => $book->id,
+                        'booking_number' => $book->booking_number,
+                        'invoice_currency' => $book->invoice?->currency,
+                        'lines_count' => $linesCount,
+                        'total_amount' => $totalAmount,
+                    ], 'warning');
+
+                    return $this->returnError(
+                        400,
+                        'لا توجد بنود صالحة لإنشاء الفاتورة الإلكترونية لهذا الحجز.'
+                    );
+                }
+
                 $invoiceOrders[] = $built;
 
                 $this->logEta('invoices.order_built', [
@@ -195,7 +232,7 @@ class OrderController extends Controller
                     'item_code' => $itemCode,
                     'company_tax_no' => $book->company?->tax_no,
                     'company_name' => $book->company?->name,
-                    'lines_count' => count($built['invoiceData']['invoiceLines'] ?? []),
+                    'lines_count' => $linesCount,
                     'total_amount' => $built['invoiceData']['totalAmount'] ?? null,
                     'internalID' => $built['invoiceData']['internalID'] ?? null,
                     'dateTimeIssued' => $formattedDateTime,
@@ -250,7 +287,7 @@ class OrderController extends Controller
 
             $this->logEta('submit.company_loaded', [
                 'company_id' => $company->id,
-                'company_name' => $company->company_name,
+                'company_name' => $company->displayName(),
             ]);
 
             $invoiceData = json_decode($request->invoiceOrders, true);

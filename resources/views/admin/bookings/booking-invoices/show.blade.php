@@ -106,7 +106,8 @@
                 word-wrap: break-word !important;
             }
 
-            .invoice-section-block { page-break-inside: avoid; }
+            /* Allow section tables to split across pages — avoid leaves page 1 blank. */
+            .invoice-section-block { page-break-inside: auto; }
 
             .detailed-page-break {
                 page-break-before: always;

@@ -25,6 +25,10 @@ class LoginController extends Controller
     {
         try{
             $user = $this->loginService->login($request->only('email', 'password'));
+
+            if (! $user) {
+                return $this->returnError(401, __('auth.credentials_incorrect'));
+            }
         
             $resource = $user instanceof \App\Models\Company
                 ? new CompanyResource($user)

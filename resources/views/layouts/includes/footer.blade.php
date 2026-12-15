@@ -130,7 +130,7 @@
 </script>
 
 @stack('js')
-<script src="{{ asset('assets/js/admin-ui.js') }}?v=5r"></script>
+<script src="{{ asset('assets/js/admin-ui.js') }}?v=5s"></script>
 
 <!--end::Page Scripts-->
 </body>

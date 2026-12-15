@@ -25,7 +25,7 @@
                     'service_type_id',
                     array_replace(['to_be_disabled' => __('admin.select')], $service_types->all()),
                     old('service_type_id', isset($booking_service) ? $service_type_id : null),
-                    ['id' => 'service_type_id', 'class' => 'form-control', 'required' => 'required'],
+                    ['id' => 'service_type_id', 'class' => 'form-control', 'required' => 'required', 'data-native-select' => '1'],
                 ) !!}
                 <small class="text-danger">{{ $errors->first('service_type_id') }}</small>
             </div>
@@ -45,6 +45,7 @@
                     'id' => 'service_id',
                     'class' => 'form-control',
                     'required' => 'required',
+                    'data-native-select' => '1',
                 ]) !!}
                 <small class="text-danger">{{ $errors->first('service_id') }}</small>
             </div>
@@ -188,20 +189,29 @@
 
         <div class="col-md-12 col-sm-12">
             <div class="form-group">
-                {!! Form::label('input_note', __('admin.receipt_image')) !!}
+                {!! Form::label('input_receipt_image', __('admin.receipt_image') . ' (الأساسية)') !!}
                 <input type="file" accept="image/*" name="image" id="input_receipt_image" class="form-control">
-                @if(isset($booking_service) && $booking_service->image && $booking_service->getRawOriginal('image'))
-                    <div class="mt-3">
-                        <small class="text-muted d-block mb-2">{{ __('admin.current_image') }}:</small>
-                        <a href="{{ $booking_service->image }}" target="_blank" style="display: inline-block;">
-                            <img src="{{ $booking_service->image }}" alt="Current Receipt"
-                                 style="max-width: 200px; max-height: 200px; object-fit: cover; border-radius: 8px; cursor: pointer; border: 2px solid #e0e0e0; box-shadow: 0 2px 8px rgba(0,0,0,0.1);"
-                                 onmouseover="this.style.borderColor='#007bff'; this.style.boxShadow='0 4px 12px rgba(0,123,255,0.3)'"
-                                 onmouseout="this.style.borderColor='#e0e0e0'; this.style.boxShadow='0 2px 8px rgba(0,0,0,0.1)'">
-                        </a>
+                <small class="text-muted d-block mt-1">صورة واحدة أساسية — اختيارية عند التعديل لو مش عايز تغيّرها</small>
+            </div>
+            <div class="form-group">
+                {!! Form::label('input_receipt_images', 'صور إضافية للإيصال') !!}
+                <input type="file" accept="image/*" name="images[]" id="input_receipt_images" class="form-control" multiple>
+                <small class="text-muted d-block mt-1">تقدر ترفع أكتر من صورة زي التطبيق (حد أقصى 20)</small>
+                @php
+                    $existingUrls = isset($booking_service) ? $booking_service->allImageUrls() : [];
+                @endphp
+                @if(count($existingUrls) > 0)
+                    <div class="mt-3 d-flex flex-wrap" style="gap: 8px;">
+                        <small class="text-muted d-block w-100 mb-1">{{ __('admin.current_image') }}:</small>
+                        @foreach($existingUrls as $existingUrl)
+                            <a href="{{ $existingUrl }}" target="_blank" rel="noopener" style="display: inline-block;">
+                                <img src="{{ $existingUrl }}" alt="Receipt"
+                                     style="max-width: 120px; max-height: 120px; object-fit: cover; border-radius: 8px; cursor: pointer; border: 2px solid #e0e0e0; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+                            </a>
+                        @endforeach
                     </div>
                 @endif
-                <small class="alert text-danger"></small>
+                <small class="text-danger">{{ $errors->first('image') }} {{ $errors->first('images') }} {{ $errors->first('images.*') }}</small>
             </div>
         </div>
     </div>
@@ -219,7 +229,6 @@
     @endif
 </div>
 
-</form>
 {!! Form::close() !!}
 <!-- /.card-body -->
 
@@ -258,15 +267,19 @@
                 url: url,
                 type: 'GET',
                 success: function(res) {
-                    $('#service_id').empty();
-                    $('#service_id').append(
+                    var $service = $('#service_id');
+                    $service.empty();
+                    $service.append(
                         `<option value="to_be_disabled">{{ __('admin.choose_service') }}</option>`
                     );
                     executeToBeDisabledSelections();
                     $.each(res, function(i, v) {
                         var selected = (selected_service_id && i == selected_service_id) ? 'selected' : '';
-                        $('#service_id').append(`<option value="${i}" ${selected}>${v}</option>`);
+                        $service.append(`<option value="${i}" ${selected}>${v}</option>`);
                     });
+                    if ($service.data('selectpicker')) {
+                        $service.selectpicker('refresh');
+                    }
                 }
             })
         }

@@ -6,7 +6,9 @@
     $hideTitle = !empty($hide_title);
     $rowContext = $row_context ?? ($group['section'] ?? null);
 @endphp
-<div class="invoice-section-block" style="margin-bottom: 16px; padding: 10px; border: 1px solid {{ $border }}; border-radius: 6px; page-break-inside: avoid;">
+{{-- Do NOT use page-break-inside:avoid here: tall invoices (many containers)
+     get pushed to page 2 and leave page 1 looking blank (letterhead only). --}}
+<div class="invoice-section-block" style="margin-bottom: 16px; padding: 10px; border: 1px solid {{ $border }}; border-radius: 6px;">
     @if(!$hideTitle)
         <div style="background: #fff; color: {{ $titleColor }}; padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; border: 1px solid {{ $border }}; display: flex; justify-content: space-between; align-items: center;">
             <strong style="font-family: 'Cairo', sans-serif; font-size: 14px;">{{ $section_title ?? ($group['label'] ?? '') }}</strong>

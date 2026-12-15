@@ -1,6 +1,6 @@
 {{-- Reefer data for a booking page: one block per truck (booking container). --}}
 @php
-    $canManageReefer = auth()->user()->hasPermissionTo('reefer_trips.manage');
+    $canManageReefer = has_app_permission('reefer_trips.manage');
     $reeferDetailFields = \App\Models\BookingContainerReeferDetail::fields();
     $reeferDetailsReady = \App\Services\ReeferOrderService::detailsTableReady();
 @endphp

@@ -27,13 +27,21 @@ class DesktopEtaInvoiceBuilder
      */
     public function build(Booking $book, CompanyFatoorah $company, string $invoiceType, string $formattedDateTime): array
     {
-        $book->loadMissing([
+        $with = [
             'company',
             'factory',
             'bookingContainers.branch.factory',
+            'bookingContainers.delivery_policies.driver',
+            'bookingContainers.delivery_policies.car',
+            'bookingContainers.departure',
+            'bookingContainers.loading',
             'bookingServices.service.serviceCategory',
             'invoice',
-        ]);
+        ];
+        if (ReeferOrderService::detailsTableReady()) {
+            $with[] = 'bookingContainers.reeferDetail';
+        }
+        $book->loadMissing($with);
 
         $invoice = $book->relationLoaded('invoice')
             ? $book->invoice
@@ -41,19 +49,24 @@ class DesktopEtaInvoiceBuilder
 
         $invoiceCurrency = InvoiceCurrency::normalize($invoice?->currency ?? InvoiceCurrency::EGP);
         $invoiceLines = [];
+        $usdLinesMissingRate = 0;
 
         foreach ($book->bookingContainers as $container) {
-            $amount = $this->money($container->price ?? 0);
-            if ($amount <= 0) {
+            $money = $this->etaUnitMoney($container);
+            if ($money === null) {
+                if ($this->usdAmountWithoutRate($container)) {
+                    $usdLinesMissingRate++;
+                }
                 continue;
             }
 
             $invoiceLines[] = $this->line(
                 description: $this->containerDescription($book, $container),
                 itemCode: $company->itemCodeForType($invoiceType),
-                amount: $amount,
+                amount: $money['amountEGP'],
                 hasVat: EtaInvoiceType::hasVat($invoiceType),
-                internalCode: 'C' . $container->id
+                internalCode: 'C' . $container->id,
+                unitValue: $money['unitValue']
             );
         }
 
@@ -62,20 +75,18 @@ class DesktopEtaInvoiceBuilder
                 continue;
             }
 
+            // ETA: tax block + clearance/other (e.g. فرق عبارة). Never receipts.
             $section = $this->resolveServiceSection($bookingService);
-            $forceInclude = $this->looksLikeClearanceOrOtherExpense($this->serviceDescription($bookingService));
-            if ($section === InvoicePrintSectionMapper::HIDDEN && ! $forceInclude) {
+            if (! $this->shouldIncludeServiceOnEta($bookingService, $section)) {
                 continue;
             }
 
-            if (! $forceInclude && ! $this->shouldIncludeServiceOnEta($bookingService, $section)) {
-                continue;
-            }
-
-            $amount = $invoice
-                ? $this->money($this->overrides->effectiveServiceAmount($invoice, $bookingService))
-                : $this->money($bookingService->invoiceAmount($invoiceCurrency));
-            if ($amount <= 0) {
+            $override = $invoice ? $this->overrideAmount($invoice, 'service', (int) $bookingService->id) : null;
+            $money = $this->etaUnitMoney($bookingService, $override);
+            if ($money === null) {
+                if ($this->usdAmountWithoutRate($bookingService, $override)) {
+                    $usdLinesMissingRate++;
+                }
                 continue;
             }
 
@@ -83,11 +94,12 @@ class DesktopEtaInvoiceBuilder
             [$itemCode, $hasVat] = $this->codeAndVatForLine($company, $invoiceType, $taxed);
 
             $invoiceLines[] = $this->line(
-                description: $this->serviceDescription($bookingService),
+                description: $this->withUsdReference($this->serviceDescription($bookingService), $bookingService),
                 itemCode: $itemCode,
-                amount: $amount,
+                amount: $money['amountEGP'],
                 hasVat: $hasVat,
-                internalCode: 'S' . $bookingService->id
+                internalCode: 'S' . $bookingService->id,
+                unitValue: $money['unitValue']
             );
         }
 
@@ -103,20 +115,16 @@ class DesktopEtaInvoiceBuilder
             }
 
             $section = $expense->service?->serviceCategory?->invoice_print_section;
-            if ($section === InvoicePrintSectionMapper::HIDDEN || $section === null || $section === '') {
-                if (! $this->looksLikeClearanceOrOtherExpense($this->expenseDescription($expense))) {
-                    continue;
-                }
-            }
-
             if (! $this->shouldIncludeExpenseOnEta($expense, $section)) {
                 continue;
             }
 
-            $amount = $invoice
-                ? $this->money($this->overrides->effectiveExpenseAmount($invoice, $expense))
-                : $this->money(InvoiceCurrency::invoiceLineAmount($expense, $invoiceCurrency));
-            if ($amount <= 0) {
+            $override = $invoice ? $this->overrideAmount($invoice, 'expense', (int) $expense->id) : null;
+            $money = $this->etaUnitMoney($expense, $override);
+            if ($money === null) {
+                if ($this->usdAmountWithoutRate($expense, $override)) {
+                    $usdLinesMissingRate++;
+                }
                 continue;
             }
 
@@ -124,11 +132,18 @@ class DesktopEtaInvoiceBuilder
             [$itemCode, $hasVat] = $this->codeAndVatForLine($company, $invoiceType, $taxed);
 
             $invoiceLines[] = $this->line(
-                description: $this->expenseDescription($expense),
+                description: $this->withUsdReference($this->expenseDescription($expense), $expense),
                 itemCode: $itemCode,
-                amount: $amount,
+                amount: $money['amountEGP'],
                 hasVat: $hasVat,
-                internalCode: 'E' . $expense->id
+                internalCode: 'E' . $expense->id,
+                unitValue: $money['unitValue']
+            );
+        }
+
+        if ($invoiceLines === [] && $usdLinesMissingRate > 0) {
+            throw new \InvalidArgumentException(
+                'بنود الدولار تحتاج سعر صرف قبل التوقيع الإلكتروني (مطلوب لحساب المقابل بالجنيه للمنظومة). حدّث سعر الصرف على النقل/الخدمات ثم أعد رفع الفاتورة.'
             );
         }
 
@@ -271,12 +286,117 @@ class DesktopEtaInvoiceBuilder
         }
 
         $certificate = trim((string) ($book->certificate_number ?? ''));
-        if ($certificate === '') {
-            return $factory;
+        $parts = [
+            $certificate === ''
+                ? $factory
+                : $factory . ' - رقم الشهادة: ' . $certificate,
+        ];
+
+        // USD is the commercial baseline — always keep original $ + rate on the line text.
+        $usdRef = $this->usdReferenceSuffix($container);
+        if ($usdRef !== '') {
+            $parts[] = $usdRef;
         }
 
-        // Keep factory name first, then an explicit certificate label (clear in RTL/LTR).
-        return $factory . ' - رقم الشهادة: ' . $certificate;
+        $trip = $this->reeferTripSuffix($container);
+        if ($trip !== '') {
+            $parts[] = $trip;
+        }
+
+        return implode(' // ', $parts);
+    }
+
+    private function withUsdReference(string $description, object $line): string
+    {
+        $ref = $this->usdReferenceSuffix($line);
+        if ($ref === '') {
+            return $description !== '' ? $description : 'بند';
+        }
+
+        $description = $description !== '' ? $description : 'بند';
+
+        return $description . ' // ' . $ref;
+    }
+
+    /**
+     * e.g. "$ 9,500.00 (مرجع × 54.5)" — commercial USD baseline on the e-invoice line text.
+     */
+    private function usdReferenceSuffix(object $line): string
+    {
+        if (! InvoiceCurrency::isUsd($line->currency ?? null)) {
+            return '';
+        }
+
+        $usd = round((float) ($line->foreign_amount ?? 0), 2);
+        if ($usd <= 0) {
+            return '';
+        }
+
+        $text = '$ ' . number_format($usd, 2, '.', ',');
+        $rate = $this->resolveUsdRate($line);
+        if ($rate === null || $rate <= 0) {
+            return $text . ' (مرجع)';
+        }
+
+        $rateText = rtrim(rtrim(number_format($rate, 6, '.', ''), '0'), '.');
+
+        return $text . ' (مرجع × ' . $rateText . ')';
+    }
+
+    /**
+     * Append driver/truck sheet fields to ETA line text (same info shown on desktop reefer_details).
+     */
+    private function reeferTripSuffix($container): string
+    {
+        $parts = [];
+
+        $policy = null;
+        if ($container->relationLoaded('delivery_policies') && $container->delivery_policies) {
+            $policy = $container->delivery_policies->sortByDesc('id')->first();
+        }
+
+        $driverName = trim((string) ($policy?->driver?->name ?? ''));
+        if ($driverName !== '') {
+            $parts[] = 'سائق: ' . $driverName;
+        }
+
+        $carNumber = trim((string) ($policy?->car?->car_number ?? ''));
+        if ($carNumber !== '') {
+            $parts[] = 'سيارة: ' . $carNumber;
+        }
+
+        $detail = $container->relationLoaded('reeferDetail') ? $container->reeferDetail : null;
+
+        $trailer = trim((string) ($detail?->trailer_number ?? ''));
+        if ($trailer !== '') {
+            $parts[] = 'مقطورة: ' . $trailer;
+        }
+
+        $foreignTrailer = trim((string) ($detail?->foreign_trailer ?? ''));
+        if ($foreignTrailer !== '') {
+            $parts[] = 'دبل أجنبي: ' . $foreignTrailer;
+        }
+
+        $loading = '';
+        if ($container->relationLoaded('departure') && $container->departure) {
+            $loading = trim((string) ($container->departure->title ?? $container->departure->name ?? ''));
+        }
+        if ($loading !== '') {
+            $parts[] = 'تحميل: ' . $loading;
+        }
+
+        $destination = '';
+        if ($container->relationLoaded('loading') && $container->loading) {
+            $destination = trim((string) ($container->loading->title ?? $container->loading->name ?? ''));
+        }
+        if ($destination === '' && $detail) {
+            $destination = trim((string) ($detail->destination_country ?? ''));
+        }
+        if ($destination !== '') {
+            $parts[] = 'وجهة: ' . $destination;
+        }
+
+        return implode(' // ', $parts);
     }
 
     private function money(float|int|string|null $amount): int|float
@@ -285,10 +405,161 @@ class DesktopEtaInvoiceBuilder
     }
 
     /**
+     * Print-override value when present (invoice currency), otherwise null.
+     */
+    private function overrideAmount(Invoice $invoice, string $kind, int $id): ?float
+    {
+        $override = $kind === 'expense'
+            ? $this->overrides->expenseOverride($invoice, $id)
+            : $this->overrides->serviceOverride($invoice, $id);
+
+        if (! array_key_exists('value', $override) || $override['value'] === null || $override['value'] === '') {
+            return null;
+        }
+
+        return round((float) $override['value'], 2);
+    }
+
+    /**
+     * ETA line totals are always EGP. USD sources need exchange_rate (or stored price = foreign×rate).
+     *
+     * @return array{amountEGP: float, unitValue: array<string, mixed>}|null
+     */
+    private function etaUnitMoney(object $line, ?float $overrideInInvoiceCurrency = null): ?array
+    {
+        $isUsd = InvoiceCurrency::isUsd($line->currency ?? null);
+
+        if ($overrideInInvoiceCurrency !== null) {
+            if (! $isUsd) {
+                if ($overrideInInvoiceCurrency <= 0) {
+                    return null;
+                }
+
+                return $this->egpUnit($overrideInInvoiceCurrency);
+            }
+
+            $rate = $this->resolveUsdRate($line);
+            if ($rate === null) {
+                return null;
+            }
+
+            $amountSold = round($overrideInInvoiceCurrency, 2);
+            $amountEGP = round($amountSold * $rate, 2);
+            if ($amountEGP <= 0) {
+                return null;
+            }
+
+            return $this->usdUnit($amountSold, $rate, $amountEGP);
+        }
+
+        if (! $isUsd) {
+            $amountEGP = round((float) ($line->price ?? $line->value ?? 0), 2);
+
+            return $amountEGP > 0 ? $this->egpUnit($amountEGP) : null;
+        }
+
+        $amountSold = round((float) ($line->foreign_amount ?? 0), 2);
+        $bookEgp = round((float) ($line->price ?? $line->value ?? 0), 2);
+        $rate = $this->resolveUsdRate($line);
+
+        if ($amountSold <= 0 && $bookEgp <= 0) {
+            return null;
+        }
+
+        if ($rate === null) {
+            // USD AR without a rate cannot be expressed as ETA amountEGP.
+            return null;
+        }
+
+        if ($amountSold <= 0) {
+            return $this->egpUnit($bookEgp);
+        }
+
+        $amountEGP = $bookEgp > 0 ? $bookEgp : round($amountSold * $rate, 2);
+        if ($amountEGP <= 0) {
+            return null;
+        }
+
+        return $this->usdUnit($amountSold, $rate, $amountEGP);
+    }
+
+    private function resolveUsdRate(object $line): ?float
+    {
+        $rate = round((float) ($line->exchange_rate ?? 0), 6);
+        if ($rate > 0) {
+            return $rate;
+        }
+
+        $amountSold = round((float) ($line->foreign_amount ?? 0), 2);
+        $bookEgp = round((float) ($line->price ?? $line->value ?? 0), 2);
+        if ($amountSold > 0 && $bookEgp > 0) {
+            return round($bookEgp / $amountSold, 6);
+        }
+
+        return null;
+    }
+
+    private function usdAmountWithoutRate(object $line, ?float $overrideInInvoiceCurrency = null): bool
+    {
+        if (! InvoiceCurrency::isUsd($line->currency ?? null)) {
+            return false;
+        }
+
+        if ($this->resolveUsdRate($line) !== null) {
+            return false;
+        }
+
+        $usd = $overrideInInvoiceCurrency !== null
+            ? round($overrideInInvoiceCurrency, 2)
+            : round((float) ($line->foreign_amount ?? 0), 2);
+
+        return $usd > 0;
+    }
+
+    /**
+     * @return array{amountEGP: float, unitValue: array<string, mixed>}
+     */
+    private function egpUnit(float $amountEGP): array
+    {
+        $amountEGP = round($amountEGP, 2);
+
+        return [
+            'amountEGP' => $amountEGP,
+            'unitValue' => [
+                'currencySold' => 'EGP',
+                'amountEGP' => $this->money($amountEGP),
+            ],
+        ];
+    }
+
+    /**
+     * @return array{amountEGP: float, unitValue: array<string, mixed>}
+     */
+    private function usdUnit(float $amountSold, float $rate, float $amountEGP): array
+    {
+        return [
+            'amountEGP' => round($amountEGP, 2),
+            'unitValue' => [
+                'currencySold' => 'USD',
+                'amountSold' => $this->money($amountSold),
+                'currencyExchangeRate' => $this->money($rate),
+                'amountEGP' => $this->money($amountEGP),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $unitValue
      * @return array<string, mixed>
      */
-    private function line(string $description, string $itemCode, float $amount, bool $hasVat, string $internalCode): array
-    {
+    private function line(
+        string $description,
+        string $itemCode,
+        float $amount,
+        bool $hasVat,
+        string $internalCode,
+        ?array $unitValue = null
+    ): array {
         $amount = $this->money($amount);
         // Prefer amount * rate / 100 over * 0.14 to reduce float drift before EtaMoney round.
         $vatAmount = $hasVat
@@ -308,6 +579,11 @@ class DesktopEtaInvoiceBuilder
                 'rate' => 0,
             ]];
 
+        $unitValue ??= [
+            'currencySold' => 'EGP',
+            'amountEGP' => $amount,
+        ];
+
         return [
             'description' => $description !== '' ? $description : 'بند',
             'itemType' => 'EGS',
@@ -321,10 +597,7 @@ class DesktopEtaInvoiceBuilder
             'totalTaxableFees' => 0,
             'netTotal' => $amount,
             'itemsDiscount' => 0,
-            'unitValue' => [
-                'currencySold' => 'EGP',
-                'amountEGP' => $amount,
-            ],
+            'unitValue' => $unitValue,
             'discount' => [
                 'rate' => 0,
                 'amount' => 0,
@@ -349,32 +622,40 @@ class DesktopEtaInvoiceBuilder
         return InvoicePrintSectionMapper::HIDDEN;
     }
 
+    /**
+     * Electronic invoice: tax block + clearance/other expenses (Valid ETA sample: مصاريف أخرى فرق عبارة).
+     * Receipts (ايصال) stay off the payload.
+     */
     private function shouldIncludeServiceOnEta(BookingService $bookingService, string $section): bool
     {
-        if (in_array($section, [
-            InvoicePrintSectionMapper::TAX,
-            InvoicePrintSectionMapper::RECEIPT,
-            InvoicePrintSectionMapper::ADDITIONAL,
-        ], true)) {
+        if ($section === InvoicePrintSectionMapper::TAX) {
             return true;
         }
 
+        if ($section === InvoicePrintSectionMapper::RECEIPT || $section === InvoicePrintSectionMapper::HIDDEN) {
+            return false;
+        }
+
+        // ADDITIONAL (and unknown) only when the line is clearance / other expenses.
         return $this->looksLikeClearanceOrOtherExpense($this->serviceDescription($bookingService));
     }
 
     private function shouldIncludeExpenseOnEta(AgentExpense $expense, ?string $section): bool
     {
-        if (in_array($section, [
-            InvoicePrintSectionMapper::TAX,
-            InvoicePrintSectionMapper::RECEIPT,
-            InvoicePrintSectionMapper::ADDITIONAL,
-        ], true)) {
+        if ($section === InvoicePrintSectionMapper::TAX) {
             return true;
+        }
+
+        if ($section === InvoicePrintSectionMapper::RECEIPT || $section === InvoicePrintSectionMapper::HIDDEN) {
+            return false;
         }
 
         return $this->looksLikeClearanceOrOtherExpense($this->expenseDescription($expense));
     }
 
+    /**
+     * Matches Valid USD ETA lines like "مصاريف أخرى فرق عبارة" — not worker receipts.
+     */
     private function looksLikeClearanceOrOtherExpense(string $name): bool
     {
         $normalized = mb_strtolower($name, 'UTF-8');
@@ -383,7 +664,9 @@ class DesktopEtaInvoiceBuilder
             || str_contains($normalized, 'مصاريف أخرى')
             || str_contains($normalized, 'مصاريف اخري')
             || str_contains($normalized, 'مصروفات أخرى')
-            || str_contains($normalized, 'مصروفات اخري');
+            || str_contains($normalized, 'مصروفات اخري')
+            || str_contains($normalized, 'عبارة')
+            || str_contains($normalized, 'عباره');
     }
 
     private function serviceDescription(BookingService $bookingService): string

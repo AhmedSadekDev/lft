@@ -486,9 +486,13 @@
                 return;
             }
             if (owner) {
+                // Option list churn (AJAX refill of <option>s) used to queue refresh()
+                // per node and freeze the tab — e.g. booking-service type → services.
+                // Already-enhanced selects refresh explicitly from page scripts / $.val() / close.
+                if (isEnhanced(owner)) return;
                 var onlyTitleOption = Array.prototype.every.call(record.addedNodes, isTitleOption)
                     && Array.prototype.every.call(record.removedNodes, isTitleOption);
-                if (!onlyTitleOption) queueOnce(pendingRefresh, owner);
+                if (!onlyTitleOption) queueOnce(pendingRoots, owner);
                 return;
             }
             Array.prototype.forEach.call(record.addedNodes, function (node) {

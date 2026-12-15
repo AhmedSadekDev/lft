@@ -82,14 +82,19 @@
                                             <input type="checkbox" id="select_all" title="تحديد الكل">
                                         </th>
                                         <th>رقم الفاتورة / القسم</th>
-                                        <th>رقم الطلب</th>
-                                        <th>التاريخ</th>
+                                        <th>رقم الفاتورة</th>
+                                        <th>تاريخ الفاتورة</th>
                                         <th>متبقي</th>
                                         <th>مبلغ السداد</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach($unpaidInvoices as $invoiceIndex => $invoice)
+                                        @php
+                                            $invoiceDate = !empty($invoice['date'])
+                                                ? \Carbon\Carbon::parse($invoice['date'])->format('Y-m-d')
+                                                : '—';
+                                        @endphp
                                         <tr class="invoice-parent-row table-light" data-invoice-id="{{ $invoice['id'] }}">
                                             <td>
                                                 <input type="checkbox"
@@ -100,8 +105,8 @@
                                                        data-remaining-usd="{{ $invoice['remaining_usd'] ?? 0 }}">
                                             </td>
                                             <td class="font-weight-bold">{{ $invoice['invoice_number'] }}</td>
-                                            <td>{{ $invoice['booking_number'] }}</td>
-                                            <td>{{ \Carbon\Carbon::parse($invoice['date'])->format('Y-m-d') }}</td>
+                                            <td>{{ $invoice['invoice_number'] }}</td>
+                                            <td>{{ $invoiceDate }}</td>
                                             <td class="text-danger font-weight-bold">
                                                 {{ number_format($invoice['remaining_egp'] ?? $invoice['remaining'], 2) }} ج.م
                                                 @if(($invoice['remaining_usd'] ?? 0) > 0)
@@ -140,8 +145,8 @@
                                                            disabled>
                                                 </td>
                                                 <td class="ps-4">↳ {{ $secLabel }}</td>
-                                                <td>{{ $invoice['booking_number'] }}</td>
-                                                <td></td>
+                                                <td>{{ $invoice['invoice_number'] }}</td>
+                                                <td>{{ $invoiceDate }}</td>
                                                 <td class="text-danger">
                                                     {{ number_format($secRemaining, 2) }}
                                                     {{ $secCurrency === 'USD' ? '$' : 'ج.م' }}

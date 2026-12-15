@@ -150,6 +150,34 @@
             font-weight: 700;
             color: var(--text-primary);
         }
+        .booking-info-value-row {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .booking-info-edit-btn {
+            border: none;
+            background: rgba(25, 135, 84, 0.12);
+            color: #198754;
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            transition: background 0.15s, transform 0.15s;
+        }
+        .booking-info-edit-btn:hover {
+            background: rgba(25, 135, 84, 0.22);
+            transform: scale(1.05);
+        }
+        [data-theme="dark"] .booking-info-edit-btn {
+            background: rgba(25, 135, 84, 0.2);
+            color: #75b798;
+        }
 
         /* Section Cards */
         .booking-section-card {
@@ -357,7 +385,19 @@
                     <span class="booking-info-icon booking-info-icon--green"><i class="fas fa-certificate"></i></span>
                     <div class="booking-info-text">
                         <span class="booking-info-label">{{ __('admin.certificate_number') }}</span>
-                        <span class="booking-info-value">{{ $booking->certificate_number ?? __('main.not_found') }}</span>
+                        <div class="booking-info-value-row">
+                            <span class="booking-info-value" id="bookingCertificateNumberValue">{{ $booking->certificate_number ?? __('main.not_found') }}</span>
+                            @if (auth()->user()->hasPermissionTo('bookings.update'))
+                                <button type="button"
+                                        class="booking-info-edit-btn"
+                                        id="btnEditCertificateNumber"
+                                        title="تعديل رقم الشهادة"
+                                        data-current="{{ $booking->certificate_number ?? '' }}"
+                                        data-url="{{ route('bookings.certificate_number', $booking) }}">
+                                    <i class="fas fa-pen"></i>
+                                </button>
+                            @endif
+                        </div>
                     </div>
                 </div>
                 <div class="booking-info-item">
@@ -536,6 +576,71 @@
                     "dom": '<"row"<"col-sm-12 col-md-6"l><"col-sm-12 col-md-6"f>>rt<"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>',
                 });
             }
+
+            $('#btnEditCertificateNumber').on('click', function () {
+                var $btn = $(this);
+                var url = $btn.data('url');
+                var current = $btn.attr('data-current') || '';
+
+                Swal.fire({
+                    title: 'تعديل رقم الشهادة',
+                    input: 'text',
+                    inputValue: current,
+                    inputPlaceholder: 'رقم الشهادة',
+                    showCancelButton: true,
+                    confirmButtonText: 'حفظ',
+                    cancelButtonText: "{{ __('alerts.cancel') }}",
+                    buttonsStyling: false,
+                    customClass: {
+                        confirmButton: 'btn btn-success mx-1',
+                        cancelButton: 'btn btn-secondary mx-1',
+                    },
+                    inputAttributes: {
+                        maxlength: 255,
+                        autocapitalize: 'off',
+                        autocomplete: 'off',
+                    },
+                    preConfirm: function (value) {
+                        return $.ajax({
+                            url: url,
+                            type: 'POST',
+                            data: {
+                                _method: 'PATCH',
+                                certificate_number: value == null ? '' : String(value).trim(),
+                            },
+                            headers: {
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json',
+                            },
+                        }).then(function (res) {
+                            return res;
+                        }).catch(function (xhr) {
+                            var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                                ? xhr.responseJSON.message
+                                : "{{ __('alerts.error_occurred') }}";
+                            if (xhr.responseJSON && xhr.responseJSON.errors) {
+                                var first = Object.values(xhr.responseJSON.errors)[0];
+                                if (first && first[0]) msg = first[0];
+                            }
+                            Swal.showValidationMessage(msg);
+                        });
+                    },
+                }).then(function (result) {
+                    if (!result.isConfirmed || !result.value) return;
+                    var res = result.value;
+                    var display = res.display || "{{ __('main.not_found') }}";
+                    var raw = res.certificate_number == null ? '' : String(res.certificate_number);
+                    $('#bookingCertificateNumberValue').text(display);
+                    $btn.attr('data-current', raw);
+                    Swal.fire({
+                        title: res.message || "{{ __('alerts.updated_successfully') }}",
+                        icon: 'success',
+                        showConfirmButton: false,
+                        timer: 1400,
+                    });
+                });
+            });
         });
     </script>
 @endpush

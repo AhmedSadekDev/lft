@@ -38,7 +38,7 @@ class BookingController extends Controller
     {
         $this->middleware('permission:bookings.index')->only('index');
         $this->middleware('permission:bookings.create')->only(['create', 'store']);
-        $this->middleware('permission:bookings.update')->only(['edit', 'update']);
+        $this->middleware('permission:bookings.update')->only(['edit', 'update', 'updateCertificateNumber']);
         $this->middleware('permission:bookings.delete')->only('destroy');
     }
         /**
@@ -272,6 +272,7 @@ class BookingController extends Controller
             'bookingServices.supplier',
             'bookingServices.agent',
             'bookingServices.creator',
+            'bookingServices.images',
             'receipts.supplier',
             'receipts.bookingService.agent',
             'receipts.bookingService.creator',
@@ -489,6 +490,34 @@ class BookingController extends Controller
         }
     }
 
+    /**
+     * تحديث رقم الشهادة فقط من صفحة عرض الطلب — بدون المرور بفورم التعديل الكامل.
+     */
+    public function updateCertificateNumber(Request $request, Booking $booking)
+    {
+        $validated = $request->validate([
+            'certificate_number' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $value = isset($validated['certificate_number'])
+            ? trim((string) $validated['certificate_number'])
+            : '';
+        $booking->certificate_number = $value === '' ? null : $value;
+        $booking->save();
+
+        $display = $booking->certificate_number ?: __('main.not_found');
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => __('alerts.updated_successfully'),
+                'certificate_number' => $booking->certificate_number,
+                'display' => $display,
+            ]);
+        }
+
+        return back()->with('success', __('alerts.updated_successfully'));
+    }
 
     /**
      * مزامنة مجموعات الحاويات من فورم التعديل بدون مسح بيانات.

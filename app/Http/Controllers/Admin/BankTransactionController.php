@@ -207,14 +207,16 @@ class BankTransactionController extends Controller
                     $totalRemaining = 0;
                     foreach ($company->bookings as $booking) {
                         $invoice = $booking->invoice;
-                        $invoiceTotalBeforeTax = $invoice->invoice_total_before_tax;
-                        $vatValue = $invoice->value_added_tax_amount;
-                        $saleValue = $invoice->sales_tax_amount;
-                        $discountValue = $invoice->discount_amount;
+                        if (! $invoice) {
+                            continue;
+                        }
+                        $invoiceTotalBeforeTax = $invoice->invoice_total_before_tax ?? 0;
+                        $vatValue = $invoice->value_added_tax_amount ?? 0;
+                        $saleValue = $invoice->sales_tax_amount ?? 0;
+                        $discountValue = $invoice->discount_amount ?? 0;
                         
                         $taxedServicesTotal = $invoice->taxed_services_total_before_vat ?? 0;
                         $untaxedServicesTotal = $invoice->untaxed_services_total_before_vat ?? 0;
-                        $transportationTotal = $invoice->transportation_total_before_vat ?? 0;
                     
                         $finalValue = $invoiceTotalBeforeTax + $taxedServicesTotal + $untaxedServicesTotal + $vatValue - $saleValue - $discountValue;
                         $remain = $finalValue - ($invoice->invoicePayments->sum('value') ?? 0);
@@ -231,14 +233,16 @@ class BankTransactionController extends Controller
                     // Distribute the amount across invoices
                     foreach ($company->bookings as $booking) {
                         $invoice = $booking->invoice;
-                        $invoiceTotalBeforeTax = $invoice->invoice_total_before_tax;
-                        $vatValue = $invoice->value_added_tax_amount;
-                        $saleValue = $invoice->sales_tax_amount;
-                        $discountValue = $invoice->discount_amount;
+                        if (! $invoice) {
+                            continue;
+                        }
+                        $invoiceTotalBeforeTax = $invoice->invoice_total_before_tax ?? 0;
+                        $vatValue = $invoice->value_added_tax_amount ?? 0;
+                        $saleValue = $invoice->sales_tax_amount ?? 0;
+                        $discountValue = $invoice->discount_amount ?? 0;
                         
                         $taxedServicesTotal = $invoice->taxed_services_total_before_vat ?? 0;
                         $untaxedServicesTotal = $invoice->untaxed_services_total_before_vat ?? 0;
-                        $transportationTotal = $invoice->transportation_total_before_vat ?? 0;
                     
                         $finalValue = $invoiceTotalBeforeTax + $taxedServicesTotal + $untaxedServicesTotal + $vatValue - $saleValue - $discountValue;
                         $remain = $finalValue - ($invoice->invoicePayments->sum('value') ?? 0);
@@ -274,9 +278,9 @@ class BankTransactionController extends Controller
                         'image' => $data['image'] ?? null
                     ]);
     
-                    // Create company invoice if type is 1
+                    // Create company invoice if type is 1 (image column is NOT NULL on legacy DB)
                     $company->companyInvoices()->create([
-                        'image' => $data['image'] ?? null,
+                        'image' => $data['image'] ?? '',
                         'total' => $request->amount,
                         'user_id' => $data['user_id'],
                         'type' => 0

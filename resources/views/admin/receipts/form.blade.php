@@ -86,7 +86,7 @@
                     'service_type_id',
                     array_replace(['to_be_disabled' => __('admin.select')], collect($service_types ?? [])->toArray()),
                     $currentServiceTypeId,
-                    ['id' => 'service_type_id', 'class' => 'form-control', 'required' => 'required']
+                    ['id' => 'service_type_id', 'class' => 'form-control', 'required' => 'required', 'data-native-select' => '1']
                 ) !!}
                 @error('service_type_id') <small class="text-danger">{{ $message }}</small> @enderror
             </div>
@@ -105,6 +105,7 @@
                     'id' => 'service_id',
                     'class' => 'form-control',
                     'required' => 'required',
+                    'data-native-select' => '1',
                 ]) !!}
                 @error('service_id') <small class="text-danger">{{ $message }}</small> @enderror
             </div>
@@ -222,18 +223,30 @@
 
         <div class="col-md-12">
             <div class="form-group">
-                {!! Form::label('image', __('admin.receipt_image')) !!}
+                {!! Form::label('image', __('admin.receipt_image') . ' (الأساسية)') !!}
                 <input type="file" accept="image/*" name="image" id="input_receipt_image" class="form-control">
-                @if($bookingService && $bookingService->image && $bookingService->getRawOriginal('image'))
-                    <div class="mt-3">
-                        <small class="text-muted d-block mb-2">{{ __('admin.current_image') }}:</small>
-                        <a href="{{ $bookingService->image }}" target="_blank">
-                            <img src="{{ $bookingService->image }}" alt="Receipt"
-                                 style="max-width: 180px; max-height: 180px; object-fit: cover; border-radius: 8px; border: 2px solid #e0e0e0;">
-                        </a>
+            </div>
+            <div class="form-group">
+                {!! Form::label('images', 'صور إضافية للإيصال') !!}
+                <input type="file" accept="image/*" name="images[]" id="input_receipt_images" class="form-control" multiple>
+                <small class="text-muted d-block mt-1">تقدر ترفع أكتر من صورة زي التطبيق (حد أقصى 20)</small>
+                @php
+                    $existingUrls = $bookingService ? $bookingService->allImageUrls() : [];
+                @endphp
+                @if(count($existingUrls) > 0)
+                    <div class="mt-3 d-flex flex-wrap" style="gap: 8px;">
+                        <small class="text-muted d-block w-100 mb-1">{{ __('admin.current_image') }}:</small>
+                        @foreach($existingUrls as $existingUrl)
+                            <a href="{{ $existingUrl }}" target="_blank" rel="noopener">
+                                <img src="{{ $existingUrl }}" alt="Receipt"
+                                     style="max-width: 120px; max-height: 120px; object-fit: cover; border-radius: 8px; border: 2px solid #e0e0e0;">
+                            </a>
+                        @endforeach
                     </div>
                 @endif
                 @error('image') <small class="text-danger">{{ $message }}</small> @enderror
+                @error('images') <small class="text-danger">{{ $message }}</small> @enderror
+                @error('images.*') <small class="text-danger">{{ $message }}</small> @enderror
             </div>
         </div>
     </div>
@@ -297,12 +310,16 @@
             url: url,
             type: 'GET',
             success: function (res) {
-                $('#service_id').empty();
-                $('#service_id').append(`<option value="to_be_disabled">{{ __('admin.choose_service') }}</option>`);
+                var $service = $('#service_id');
+                $service.empty();
+                $service.append(`<option value="to_be_disabled">{{ __('admin.choose_service') }}</option>`);
                 $.each(res, function (i, v) {
                     var selected = (selectedServiceId && String(i) === String(selectedServiceId)) ? 'selected' : '';
-                    $('#service_id').append(`<option value="${i}" ${selected}>${v}</option>`);
+                    $service.append(`<option value="${i}" ${selected}>${v}</option>`);
                 });
+                if ($service.data('selectpicker')) {
+                    $service.selectpicker('refresh');
+                }
             }
         });
     }

@@ -18,6 +18,7 @@ class EtaMoney
         'itemsDiscount',
         'amountEGP',
         'amountSold',
+        'currencyExchangeRate',
         'amount',
         'rate',
         'totalSalesAmount',

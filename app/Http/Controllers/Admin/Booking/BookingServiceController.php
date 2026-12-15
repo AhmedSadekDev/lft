@@ -59,7 +59,7 @@ class BookingServiceController extends Controller
         try {
             $money = InvoiceCurrency::normalizeLine($request->only(['currency', 'price', 'exchange_rate']));
             $data = array_merge(
-                $request->validated(),
+                $request->safe()->except(['image', 'images']),
                 $money,
                 [
                     'booking_id' => $booking->id,
@@ -68,17 +68,21 @@ class BookingServiceController extends Controller
             );
 
             $booking_service = BookingService::create($data);
+            $booking_service->storeUploadedReceiptImages(
+                $request->file('image'),
+                $request->file('images')
+            );
 
             $this->handlePaymentTransaction($booking_service, 'create');
             app(BookingSupplierReceiptSync::class)->syncFromBookingService($booking_service);
 
             DB::commit();
 
-            $referer = session('booking_services_create_referrer')
-                ?? route('bookings.show', ['booking' => $booking->id]);
             session()->forget('booking_services_create_referrer');
 
-            return redirect($referer)->with('success', __('alerts.added_successfully'));
+            return redirect()
+                ->route('bookings.show', ['booking' => $booking->id])
+                ->with('success', __('alerts.added_successfully'));
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()
@@ -164,11 +168,15 @@ class BookingServiceController extends Controller
             $oldAgentId = $booking_service->agent_id;
 
             $money = InvoiceCurrency::normalizeLine($request->only(['currency', 'price', 'exchange_rate']));
-            $data = array_merge($request->validated(), $money);
+            $data = array_merge($request->safe()->except(['image', 'images']), $money);
             $data['updated_by'] = auth()->user()->id;
 
             $booking_service->update($data);
             $booking_service->refresh();
+            $booking_service->storeUploadedReceiptImages(
+                $request->file('image'),
+                $request->file('images')
+            );
 
             // Return old vault/bank/agent amount (supplier has no wallet debit)
             $this->handlePaymentTransaction(
@@ -186,11 +194,11 @@ class BookingServiceController extends Controller
 
             DB::commit();
 
-            $referer = session('booking_services_edit_referrer')
-                ?? route('bookings.show', ['booking' => $booking->id]);
             session()->forget('booking_services_edit_referrer');
 
-            return redirect($referer)->with('success', __('alerts.updated_successfully'));
+            return redirect()
+                ->route('bookings.show', ['booking' => $booking->id])
+                ->with('success', __('alerts.updated_successfully'));
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()

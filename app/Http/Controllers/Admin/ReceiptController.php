@@ -93,10 +93,13 @@ class ReceiptController extends Controller
                         'payment_type'           => $paymentType,
                         'supplier_id'            => $data['supplier_id'] ?? null,
                         'supplier_invoice_number'=> $data['supplier_invoice_number'] ?? null,
-                        'image'                  => $request->file('image'),
                         'created_by'             => auth()->id(),
                         'agent_id'               => $agentId,
                     ], $money));
+                    $bookingService->storeUploadedReceiptImages(
+                        $request->file('image'),
+                        $request->file('images')
+                    );
 
                     if ($paymentType === 'supplier') {
                         $sync->syncFromBookingService($bookingService->fresh());

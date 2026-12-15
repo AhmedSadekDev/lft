@@ -48,7 +48,9 @@ class StoreReceiptRequest extends FormRequest
                 'exists:agents,id',
             ],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'image' => ['nullable', 'mimes:png,jpg,jpeg', 'max:5000'],
+            'image' => ['nullable', 'mimes:png,jpg,jpeg,webp', 'max:10000'],
+            'images' => ['nullable', 'array', 'max:20'],
+            'images.*' => ['nullable', 'mimes:png,jpg,jpeg,webp', 'max:10000'],
         ];
     }
 

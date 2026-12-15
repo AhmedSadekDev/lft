@@ -231,6 +231,9 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
 
     // ----------------- Bookings -----------------
     Route::resource('bookings', BookingController::class);
+    Route::patch('bookings/{booking}/certificate-number', [BookingController::class, 'updateCertificateNumber'])
+        ->middleware('permission:bookings.update')
+        ->name('bookings.certificate_number');
 
     // invoices ----------------------------------------------------------------
     Route::get('bookings-invoices/{id?}', [InvoicesController::class, 'index'])->name('bokkings.invoices');

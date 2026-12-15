@@ -2,8 +2,11 @@
 
 namespace Tests\Unit;
 
+use App\Mappers\InvoicePrintSectionMapper;
+use App\Models\AgentExpense;
 use App\Models\Booking;
 use App\Models\BookingContainer;
+use App\Models\BookingService;
 use App\Models\CompanyFatoorah;
 use App\Models\Factory;
 use App\Services\DesktopEtaInvoiceBuilder;
@@ -73,6 +76,83 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
         $this->assertSame('الخبراء المصريون - رقم الشهادة: 352150', $description);
     }
 
+    public function test_container_description_appends_reefer_driver_and_truck(): void
+    {
+        $builder = new DesktopEtaInvoiceBuilder();
+        $method = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'containerDescription');
+        $method->setAccessible(true);
+
+        $book = new Booking();
+        $book->forceFill(['certificate_number' => '86776']);
+        $factory = new Factory();
+        $factory->forceFill(['name' => 'هاي فريت دولي']);
+        $book->setRelation('factory', $factory);
+
+        $driver = new \App\Models\Driver();
+        $driver->forceFill(['name' => 'طارق محمد']);
+        $car = new \App\Models\Car();
+        $car->forceFill(['car_number' => '5415 د س ه']);
+        $policy = new \App\Models\DeliveryPolicy();
+        $policy->forceFill(['id' => 9]);
+        $policy->setRelation('driver', $driver);
+        $policy->setRelation('car', $car);
+
+        $detail = new \App\Models\BookingContainerReeferDetail();
+        $detail->forceFill([
+            'trailer_number' => '3257 د م ر',
+            'foreign_trailer' => 'XA508FV',
+        ]);
+
+        $departure = new \stdClass();
+        $departure->title = 'دمياط';
+        $loading = new \stdClass();
+        $loading->title = 'اكتوبر';
+
+        $container = new BookingContainer();
+        $container->setRelation('branch', null);
+        $container->setRelation('delivery_policies', collect([$policy]));
+        $container->setRelation('reeferDetail', $detail);
+        $container->setRelation('departure', $departure);
+        $container->setRelation('loading', $loading);
+
+        $description = $method->invoke($builder, $book, $container);
+
+        $this->assertSame(
+            'هاي فريت دولي - رقم الشهادة: 86776 // سائق: طارق محمد // سيارة: 5415 د س ه // مقطورة: 3257 د م ر // دبل أجنبي: XA508FV // تحميل: دمياط // وجهة: اكتوبر',
+            $description
+        );
+    }
+
+    public function test_container_description_includes_usd_reference_under_certificate(): void
+    {
+        $builder = new DesktopEtaInvoiceBuilder();
+        $method = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'containerDescription');
+        $method->setAccessible(true);
+
+        $book = new Booking();
+        $book->forceFill(['certificate_number' => '930']);
+        $factory = new Factory();
+        $factory->forceFill(['name' => 'نستله']);
+        $book->setRelation('factory', $factory);
+
+        $container = new BookingContainer();
+        $container->forceFill([
+            'currency' => 'USD',
+            'foreign_amount' => 9500,
+            'exchange_rate' => 54.5,
+            'price' => 517750,
+        ]);
+        $container->setRelation('branch', null);
+        $container->setRelation('delivery_policies', collect());
+
+        $description = $method->invoke($builder, $book, $container);
+
+        $this->assertSame(
+            'نستله - رقم الشهادة: 930 // $ 9,500.00 (مرجع × 54.5)',
+            $description
+        );
+    }
+
     public function test_taxed_and_untaxed_codes_split_correctly(): void
     {
         $builder = new DesktopEtaInvoiceBuilder();
@@ -118,5 +198,77 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
         $this->assertSame(468.9, $plain['unitValue']['amountEGP']);
         $this->assertSame(0, $plain['taxableItems'][0]['amount']);
         $this->assertSame(468.9, $plain['total']);
+    }
+
+    public function test_eta_unit_money_converts_usd_with_rate(): void
+    {
+        $builder = new DesktopEtaInvoiceBuilder();
+        $method = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'etaUnitMoney');
+        $method->setAccessible(true);
+
+        $container = new BookingContainer();
+        $container->forceFill([
+            'currency' => 'USD',
+            'foreign_amount' => 1000,
+            'exchange_rate' => 49.5,
+            'price' => 49500,
+        ]);
+
+        $money = $method->invoke($builder, $container);
+
+        $this->assertSame(49500.0, $money['amountEGP']);
+        $this->assertSame('USD', $money['unitValue']['currencySold']);
+        $this->assertSame(1000, $money['unitValue']['amountSold']);
+        $this->assertSame(49.5, $money['unitValue']['currencyExchangeRate']);
+        $this->assertSame(49500, $money['unitValue']['amountEGP']);
+    }
+
+    public function test_eta_unit_money_rejects_usd_without_rate(): void
+    {
+        $builder = new DesktopEtaInvoiceBuilder();
+        $method = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'etaUnitMoney');
+        $method->setAccessible(true);
+
+        $container = new BookingContainer();
+        $container->forceFill([
+            'currency' => 'USD',
+            'foreign_amount' => 10500,
+            'exchange_rate' => null,
+            'price' => 0,
+        ]);
+
+        $this->assertNull($method->invoke($builder, $container));
+    }
+
+    public function test_eta_includes_tax_and_clearance_not_receipts(): void
+    {
+        $builder = new DesktopEtaInvoiceBuilder();
+        $serviceMethod = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'shouldIncludeServiceOnEta');
+        $serviceMethod->setAccessible(true);
+        $expenseMethod = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'shouldIncludeExpenseOnEta');
+        $expenseMethod->setAccessible(true);
+        $looksLike = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'looksLikeClearanceOrOtherExpense');
+        $looksLike->setAccessible(true);
+
+        $plainService = new BookingService();
+        $this->assertTrue($serviceMethod->invoke($builder, $plainService, InvoicePrintSectionMapper::TAX));
+        $this->assertFalse($serviceMethod->invoke($builder, $plainService, InvoicePrintSectionMapper::RECEIPT));
+        $this->assertFalse($serviceMethod->invoke($builder, $plainService, InvoicePrintSectionMapper::HIDDEN));
+        $this->assertFalse($serviceMethod->invoke($builder, $plainService, InvoicePrintSectionMapper::ADDITIONAL));
+
+        $this->assertTrue($looksLike->invoke($builder, 'مصاريف أخرى فرق عبارة'));
+        $this->assertTrue($looksLike->invoke($builder, 'فرق العبارة'));
+        $this->assertFalse($looksLike->invoke($builder, 'ايصال عمال'));
+
+        $taxExpense = new AgentExpense();
+        $receiptExpense = new AgentExpense();
+        $ferryExpense = new AgentExpense();
+        $ferryExpense->forceFill(['notes' => 'مصاريف أخرى فرق عبارة']);
+
+        $this->assertTrue($expenseMethod->invoke($builder, $taxExpense, InvoicePrintSectionMapper::TAX));
+        $this->assertFalse($expenseMethod->invoke($builder, $receiptExpense, InvoicePrintSectionMapper::RECEIPT));
+        $this->assertFalse($expenseMethod->invoke($builder, $receiptExpense, InvoicePrintSectionMapper::HIDDEN));
+        $this->assertTrue($expenseMethod->invoke($builder, $ferryExpense, InvoicePrintSectionMapper::ADDITIONAL));
+        $this->assertFalse($expenseMethod->invoke($builder, $receiptExpense, null));
     }
 }

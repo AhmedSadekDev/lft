@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Services\AgentImageUploadService;
 use App\Support\InvoiceCurrency;
 use App\Traits\FileAttributes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Http\UploadedFile;
 use App\Models\User;
 
 class BookingService extends Model
@@ -31,6 +34,83 @@ class BookingService extends Model
         'created_by',
         'updated_by',
     ];
+
+    /**
+     * Extra receipt images (primary still lives in the `image` column).
+     */
+    public function images(): MorphMany
+    {
+        return $this->morphMany(Image::class, 'imageable');
+    }
+
+    /**
+     * Primary receipt URL followed by every additional image URL.
+     *
+     * @return array<int, string>
+     */
+    public function allImageUrls(): array
+    {
+        $urls = [];
+        $primary = $this->getRawOriginal('image');
+        if (! empty($primary)) {
+            $url = $this->image;
+            if (is_string($url) && $url !== '') {
+                $urls[] = $url;
+            }
+        }
+
+        try {
+            $extra = $this->relationLoaded('images') ? $this->images : $this->images()->get();
+        } catch (\Throwable $e) {
+            $extra = collect();
+        }
+        foreach ($extra as $image) {
+            if (! empty($image->image)) {
+                $urls[] = $image->image;
+            }
+        }
+
+        return array_values(array_unique($urls));
+    }
+
+    /**
+     * Store dashboard receipt uploads: primary `image` column + extra morph images.
+     *
+     * @param  array<int, UploadedFile>|UploadedFile|null  $extraFiles
+     */
+    public function storeUploadedReceiptImages(?UploadedFile $primary, $extraFiles = null): void
+    {
+        $uploader = app(AgentImageUploadService::class);
+        $folder = 'services';
+
+        if ($primary instanceof UploadedFile) {
+            $stored = $uploader->storeUploadedFile($primary, $folder, AgentImageUploadService::STORAGE_DISK);
+            if (! ($stored['ok'] ?? false)) {
+                throw new \RuntimeException($stored['error'] ?? 'فشل رفع صورة الإيصال');
+            }
+            $this->image = $stored['filename'];
+            $this->save();
+        }
+
+        $files = [];
+        if ($extraFiles instanceof UploadedFile) {
+            $files = [$extraFiles];
+        } elseif (is_array($extraFiles)) {
+            $files = array_values(array_filter($extraFiles, fn ($f) => $f instanceof UploadedFile));
+        }
+
+        foreach ($files as $file) {
+            $stored = $uploader->storeUploadedFile($file, $folder, AgentImageUploadService::STORAGE_DISK);
+            if (! ($stored['ok'] ?? false)) {
+                throw new \RuntimeException($stored['error'] ?? 'فشل رفع صور الإيصال');
+            }
+            Image::create([
+                'image' => $stored['path'],
+                'imageable_id' => $this->id,
+                'imageable_type' => self::class,
+            ]);
+        }
+    }
 
     protected $attributes = [
         'currency' => InvoiceCurrency::EGP,

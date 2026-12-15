@@ -159,12 +159,13 @@ class FireBasePushNotification extends Controller
             ],
         ];
 
-        if (! empty($data['data'])) {
-            $fields['message']['data'] = array_map('strval', $data['data']);
+        if (! empty($data['data']) && is_array($data['data'])) {
+            // FCM data values MUST be strings. Nested arrays (e.g. booking_container_ids)
+            // previously blew up with "Array to string conversion" on every stage notification.
+            $fields['message']['data'] = $this->stringifyFcmData($data['data']);
         }
 
         $fields = json_encode($fields);
-        info($fields);
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $this->url);
         curl_setopt($ch, CURLOPT_POST, true);
@@ -192,9 +193,32 @@ class FireBasePushNotification extends Controller
             ]);
         }
 
-        info($result);
-
         return $result;
+    }
+
+    /**
+     * Flatten notification data to string values required by FCM HTTP v1.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, string>
+     */
+    private function stringifyFcmData(array $data): array
+    {
+        $out = [];
+        foreach ($data as $key => $value) {
+            $key = (string) $key;
+            if ($value === null) {
+                $out[$key] = '';
+            } elseif (is_bool($value)) {
+                $out[$key] = $value ? '1' : '0';
+            } elseif (is_scalar($value)) {
+                $out[$key] = (string) $value;
+            } else {
+                $out[$key] = (string) json_encode($value, JSON_UNESCAPED_UNICODE);
+            }
+        }
+
+        return $out;
     }
 
     public function index()
