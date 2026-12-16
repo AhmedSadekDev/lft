@@ -12,6 +12,8 @@ class InvoicePrintOverrideService
     public const KEY_AGENT_EXPENSES = 'agent_expenses';
     public const KEY_BOOKING_SERVICES = 'booking_services';
 
+    public const KEY_BOOKING_PAPERS = 'booking_papers';
+
     public function supportsOverrides(): bool
     {
         static $supported = null;
@@ -29,7 +31,11 @@ class InvoicePrintOverrideService
     public function all(Invoice $invoice): array
     {
         if (! $this->supportsOverrides()) {
-            return [self::KEY_AGENT_EXPENSES => [], self::KEY_BOOKING_SERVICES => []];
+            return [
+                self::KEY_AGENT_EXPENSES => [],
+                self::KEY_BOOKING_SERVICES => [],
+                self::KEY_BOOKING_PAPERS => [],
+            ];
         }
 
         $raw = $invoice->print_overrides;
@@ -43,6 +49,7 @@ class InvoicePrintOverrideService
         return [
             self::KEY_AGENT_EXPENSES => (array) ($raw[self::KEY_AGENT_EXPENSES] ?? []),
             self::KEY_BOOKING_SERVICES => (array) ($raw[self::KEY_BOOKING_SERVICES] ?? []),
+            self::KEY_BOOKING_PAPERS => (array) ($raw[self::KEY_BOOKING_PAPERS] ?? []),
         ];
     }
 
@@ -60,6 +67,13 @@ class InvoicePrintOverrideService
         return (array) ($all[(string) $serviceId] ?? $all[$serviceId] ?? []);
     }
 
+    public function paperOverride(Invoice $invoice, int $paperId): array
+    {
+        $all = $this->all($invoice)[self::KEY_BOOKING_PAPERS];
+
+        return (array) ($all[(string) $paperId] ?? $all[$paperId] ?? []);
+    }
+
     public function isExpenseHidden(Invoice $invoice, int $expenseId): bool
     {
         return (bool) ($this->expenseOverride($invoice, $expenseId)['hidden'] ?? false);
@@ -68,6 +82,11 @@ class InvoicePrintOverrideService
     public function isServiceHidden(Invoice $invoice, int $serviceId): bool
     {
         return (bool) ($this->serviceOverride($invoice, $serviceId)['hidden'] ?? false);
+    }
+
+    public function isPaperHidden(Invoice $invoice, int $paperId): bool
+    {
+        return (bool) ($this->paperOverride($invoice, $paperId)['hidden'] ?? false);
     }
 
     /**
@@ -114,6 +133,16 @@ class InvoicePrintOverrideService
     public function hideServiceFromInvoice(Invoice $invoice, int $serviceId): Invoice
     {
         return $this->setServiceOverride($invoice, $serviceId, null, true);
+    }
+
+    public function setPaperHidden(Invoice $invoice, int $paperId, bool $hidden): Invoice
+    {
+        return $this->mergeOverride($invoice, self::KEY_BOOKING_PAPERS, $paperId, null, $hidden);
+    }
+
+    public function hidePaperFromInvoice(Invoice $invoice, int $paperId): Invoice
+    {
+        return $this->setPaperHidden($invoice, $paperId, true);
     }
 
     private function mergeOverride(

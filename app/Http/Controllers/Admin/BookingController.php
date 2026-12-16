@@ -24,6 +24,7 @@ use App\Models\Agent;
 use App\Models\Car;
 use App\Models\Driver;
 use App\Services\CompanyTransportationPriceResolver;
+use App\Services\InvoicePrintOverrideService;
 use App\Services\ReeferTripTrackingService;
 use App\Services\ShipmentWorkflow;
 use Illuminate\Http\Request;
@@ -625,10 +626,17 @@ class BookingController extends Controller
     }
     public function booking_papers(Booking $booking)
     {
+        $booking->loadMissing('invoice');
         $booking_papers = BookingPaper::with('images')->where('booking_id', $booking->id)->get();
+        $invoice = $booking->invoice;
+        $hiddenPaperIds = $this->hiddenPaperIdsForInvoice($invoice, $booking_papers);
+
         $input = [
-            'booking'      => $booking,
-            'booking_papers'   => $booking_papers,
+            'booking' => $booking,
+            'booking_papers' => $booking_papers,
+            'invoice' => $invoice,
+            'hiddenPaperIds' => $hiddenPaperIds,
+            'printOverridesSupported' => app(InvoicePrintOverrideService::class)->supportsOverrides(),
         ];
 
         return view('admin.bookings.papers', $input);
@@ -708,13 +716,62 @@ class BookingController extends Controller
 
     public function booking_container_papers(BookingContainer $booking)
     {
+        $booking->loadMissing('booking.invoice');
         $booking_papers = BookingPaper::with('images')->where('booking_container_id', $booking->id)->get();
+        $invoice = $booking->booking?->invoice;
+        $hiddenPaperIds = $this->hiddenPaperIdsForInvoice($invoice, $booking_papers);
+
         $input = [
-            'booking'      => $booking,
-            'booking_papers'   => $booking_papers
+            'booking' => $booking,
+            'booking_papers' => $booking_papers,
+            'invoice' => $invoice,
+            'hiddenPaperIds' => $hiddenPaperIds,
+            'printOverridesSupported' => app(InvoicePrintOverrideService::class)->supportsOverrides(),
         ];
 
         return view('admin.bookings.container_papers', $input);
+    }
+
+    public function togglePaperInvoicePdf(Request $request, BookingPaper $paper)
+    {
+        $request->validate([
+            'hidden' => 'required|boolean',
+        ]);
+
+        $paper->loadMissing('booking.invoice');
+        $invoice = $paper->booking?->invoice;
+        if (! $invoice) {
+            return back()->with('error', 'خيار إخفاء من فاتورة PDF يتفعّل بعد إنشاء فاتورة للطلب.');
+        }
+
+        $hidden = $request->boolean('hidden');
+        app(InvoicePrintOverrideService::class)->setPaperHidden($invoice, (int) $paper->id, $hidden);
+
+        return back()->with(
+            'success',
+            $hidden ? 'تم إخفاء الورقة من فاتورة PDF للعميل.' : 'ستظهر الورقة في فاتورة PDF.'
+        );
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection|array  $papers
+     * @return list<int>
+     */
+    private function hiddenPaperIdsForInvoice($invoice, $papers): array
+    {
+        if (! $invoice) {
+            return [];
+        }
+
+        $overrides = app(InvoicePrintOverrideService::class);
+        $ids = [];
+        foreach ($papers as $paper) {
+            if ($overrides->isPaperHidden($invoice, (int) $paper->id)) {
+                $ids[] = (int) $paper->id;
+            }
+        }
+
+        return $ids;
     }
 
     public function booking_container_policies(BookingContainer $booking)

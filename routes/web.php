@@ -279,6 +279,9 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
         ->name("bookings.delivery_policy_update");
     Route::delete("delete_delivery_policy/{id}", [BookingController::class, "delete_delivery_policy"])->name("bookings.delete_delivery_policy");
     Route::delete("deletePaper/{booking}", [BookingController::class, "deletePaper"])->name("admin.papers.delete");
+    Route::post("booking_papers/{paper}/toggle-invoice-pdf", [BookingController::class, "togglePaperInvoicePdf"])
+        ->middleware('permission:bookings.update')
+        ->name("bookings.papers.toggle_invoice_pdf");
     // ----------------- Booking Containers -----------------
     Route::post('booking-containers/{booking_container}/previous-stage', [BookingContainerController::class, 'returnToPreviousStage'])
         ->middleware('permission:bookings.update')

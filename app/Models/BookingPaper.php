@@ -38,4 +38,28 @@ class BookingPaper extends Model
     {
         return $this->belongsTo(Agent::class);
     }
+
+    /**
+     * Arabic label for paper type (matches admin papers UI).
+     */
+    public static function typeLabel(int|string|null $type): string
+    {
+        return match ((int) $type) {
+            self::specification => 'جواب تخصيص',
+            self::loading => 'صورة الحاوية',
+            self::unloading => 'حاوية مع السيل',
+            self::carPaper => 'كارتة سيارة',
+            4 => 'جواب التعتيق',
+            5 => 'صورة سيل ملاحي',
+            self::loadingAnswer => 'جواب التحميل',
+            8 => 'اذن شحن',
+            10 => 'بوليصة النقل',
+            default => 'صورة أخرى',
+        };
+    }
+
+    public function displayTypeLabel(): string
+    {
+        return self::typeLabel($this->type);
+    }
 }

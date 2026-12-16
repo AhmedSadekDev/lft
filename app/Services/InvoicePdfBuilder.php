@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BookingContainer;
+use App\Models\BookingPaper;
 use App\Models\BookingService;
 use App\Models\Invoice;
 use App\Support\InvoiceCurrency;
@@ -47,6 +48,7 @@ class InvoicePdfBuilder
             'booking.employee',
             'booking.shippingAgent',
             'booking.bookingContainers.branch.factory',
+            'booking.bookingPapers.images',
         ]);
 
         $currency = InvoiceCurrency::normalize($invoice->currency ?? InvoiceCurrency::EGP);
@@ -67,7 +69,7 @@ class InvoicePdfBuilder
         }
 
         $attachments = $mode === self::MODE_WITH_IMAGES
-            ? $this->collectAttachments($printData)
+            ? $this->collectAttachments($invoice, $printData)
             : [];
 
         $viewData = [
@@ -412,7 +414,7 @@ class InvoicePdfBuilder
     /**
      * @return array<int, array{path:string, caption:string}>
      */
-    private function collectAttachments(array $printData): array
+    private function collectAttachments(Invoice $invoice, array $printData): array
     {
         $out = [];
         $seen = [];
@@ -455,7 +457,93 @@ class InvoicePdfBuilder
             }
         }
 
+        $this->collectBookingPaperAttachments($invoice, $push);
+
         return $out;
+    }
+
+    /**
+     * Append booking paper/document images (agent-assigned + admin uploads), skipping hidden papers.
+     *
+     * @param  callable(?string, string): void  $push
+     */
+    private function collectBookingPaperAttachments(Invoice $invoice, callable $push): void
+    {
+        $booking = $invoice->booking;
+        if (! $booking) {
+            return;
+        }
+
+        $overrides = app(InvoicePrintOverrideService::class);
+        $papers = $booking->relationLoaded('bookingPapers')
+            ? $booking->bookingPapers
+            : $booking->bookingPapers()->with('images')->orderBy('id')->get();
+
+        foreach ($papers as $paper) {
+            if (! $paper instanceof BookingPaper) {
+                continue;
+            }
+
+            if ($overrides->isPaperHidden($invoice, (int) $paper->id)) {
+                continue;
+            }
+
+            $caption = $paper->displayTypeLabel();
+            $images = $paper->relationLoaded('images') ? $paper->images : $paper->images()->orderBy('id')->get();
+
+            foreach ($images as $image) {
+                $push($this->resolvePaperImagePath($image), $caption);
+            }
+        }
+    }
+
+    private function resolvePaperImagePath(object $image): ?string
+    {
+        // Prefer attributes[] — getRawOriginal is empty on unsaved models, and the
+        // Image accessor returns a public URL unsuitable for mPDF file reads.
+        $raw = null;
+        if (method_exists($image, 'getAttributes')) {
+            $raw = $image->getAttributes()['image'] ?? null;
+        }
+        if ((! is_string($raw) || trim($raw) === '') && method_exists($image, 'getRawOriginal')) {
+            $raw = $image->getRawOriginal('image');
+        }
+        if ((! is_string($raw) || trim($raw) === '') && isset($image->image) && is_string($image->image)
+            && ! preg_match('#^https?://#i', $image->image)
+        ) {
+            $raw = $image->image;
+        }
+
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        if (preg_match('#^https?://#i', $raw)) {
+            return null;
+        }
+
+        $relative = ltrim(str_replace('\\', '/', $raw), '/');
+        if (! str_contains($relative, '/')) {
+            $relative = 'booking_papers/' . $relative;
+        }
+
+        $extension = strtolower(pathinfo($relative, PATHINFO_EXTENSION));
+        if (! in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+            return null;
+        }
+
+        $candidates = [
+            storage_path('app/public/' . $relative),
+            public_path('storage/' . $relative),
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     private function resolveServiceImagePath(object $service): ?string

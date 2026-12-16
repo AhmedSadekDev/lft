@@ -114,17 +114,28 @@
                             <!-- Title -->
                             <div class="text-center mt-2">
                                 <span class="font-weight-bold d-block" style="font-size:16px">
-                                    @switch($paper->type)
-                                        @case(0) جواب تخصيص @break
-                                        @case(1) صوره الحاويه @break
-                                        @case(6) جواب التحميل @break
-                                        @case(5) صورة سيل ملاحي @break
-                                        @case(4) جواب التعتيق @break
-                                        @case(8) اذن شحن  @break
-                                        @case(10) بوليصة النقل @break
-                                        @default صوره اخري
-                                    @endswitch
+                                    {{ $paper->displayTypeLabel() }}
                                 </span>
+                                @php
+                                    $isHiddenFromPdf = in_array((int) $paper->id, $hiddenPaperIds ?? [], true);
+                                @endphp
+                                @if (!empty($invoice) && !empty($printOverridesSupported))
+                                    <form action="{{ route('bookings.papers.toggle_invoice_pdf', $paper->id) }}"
+                                          method="POST" class="mt-2">
+                                        @csrf
+                                        <input type="hidden" name="hidden" value="{{ $isHiddenFromPdf ? 0 : 1 }}">
+                                        <button type="submit"
+                                                class="btn btn-sm {{ $isHiddenFromPdf ? 'btn-warning' : 'btn-outline-secondary' }}">
+                                            @if ($isHiddenFromPdf)
+                                                مخفية من فاتورة PDF — إظهار
+                                            @else
+                                                إخفاء من فاتورة PDF
+                                            @endif
+                                        </button>
+                                    </form>
+                                @elseif (empty($invoice))
+                                    <small class="text-muted d-block mt-2">إخفاء من PDF يتفعّل بعد إنشاء الفاتورة</small>
+                                @endif
                             </div>
                         </div>
                     </div>

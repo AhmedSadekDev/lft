@@ -76,6 +76,11 @@ class Booking extends Model
         return $this->belongsTo(Employee::class);
     }
 
+    public function bookingPapers()
+    {
+        return $this->hasMany(BookingPaper::class);
+    }
+
     public function invoice()
     {
         return $this->hasOne(Invoice::class);
