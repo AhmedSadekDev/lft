@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Mappers\InvoicePrintSectionMapper;
-use App\Mappers\ServiceCategoryStatusMapper;
 use App\Models\AgentExpense;
 use App\Models\Booking;
 use App\Models\BookingService;
@@ -90,8 +89,7 @@ class DesktopEtaInvoiceBuilder
                 continue;
             }
 
-            $taxed = $this->isTaxedSection($section, $bookingService->service?->serviceCategory?->service_status);
-            [$itemCode, $hasVat] = $this->codeAndVatForLine($company, $invoiceType, $taxed);
+            [$itemCode, $hasVat] = $this->codeAndVatForInvoiceType($company, $invoiceType);
 
             $invoiceLines[] = $this->line(
                 description: $this->withUsdReference($this->serviceDescription($bookingService), $bookingService),
@@ -128,8 +126,7 @@ class DesktopEtaInvoiceBuilder
                 continue;
             }
 
-            $taxed = $this->isTaxedSection($section, $expense->service?->serviceCategory?->service_status);
-            [$itemCode, $hasVat] = $this->codeAndVatForLine($company, $invoiceType, $taxed);
+            [$itemCode, $hasVat] = $this->codeAndVatForInvoiceType($company, $invoiceType);
 
             $invoiceLines[] = $this->line(
                 description: $this->withUsdReference($this->expenseDescription($expense), $expense),
@@ -152,7 +149,14 @@ class DesktopEtaInvoiceBuilder
             $invoiceLines
         )));
         $totalVat = $this->money(array_sum(array_map(
-            static fn (array $line) => (float) ($line['taxableItems'][0]['amount'] ?? 0),
+            static function (array $line) {
+                $sum = 0.0;
+                foreach ($line['taxableItems'] ?? [] as $tax) {
+                    $sum += (float) ($tax['amount'] ?? 0);
+                }
+
+                return $sum;
+            },
             $invoiceLines
         )));
         $netAmount = $totalSales;
@@ -215,12 +219,14 @@ class DesktopEtaInvoiceBuilder
             'totalSalesAmount' => $totalSales,
             'totalDiscountAmount' => 0,
             'netAmount' => $netAmount,
-            'taxTotals' => [
-                [
-                    'taxType' => 'T1',
-                    'amount' => $totalVat,
-                ],
-            ],
+            'taxTotals' => ((float) $totalVat) > 0
+                ? [
+                    [
+                        'taxType' => 'T1',
+                        'amount' => $totalVat,
+                    ],
+                ]
+                : [],
             'extraDiscountAmount' => 0,
             'totalItemsDiscountAmount' => 0,
             'totalAmount' => $totalAmount,
@@ -233,45 +239,17 @@ class DesktopEtaInvoiceBuilder
     }
 
     /**
-     * Containers follow the selected invoice type.
-     * Taxed service/expense lines use the local VAT code + 14%.
-     * Untaxed service/expense lines use a non-VAT code (selected type, or export fallback).
+     * Every ETA line follows the invoice type chosen in the desktop app:
+     * local_vat → local code + 14%; export/transit → that type's no-VAT code.
      *
      * @return array{0:string,1:bool}
      */
-    private function codeAndVatForLine(CompanyFatoorah $company, string $invoiceType, bool $taxed): array
+    private function codeAndVatForInvoiceType(CompanyFatoorah $company, string $invoiceType): array
     {
-        if ($taxed) {
-            return [
-                $company->itemCodeForType(EtaInvoiceType::LOCAL_VAT),
-                true,
-            ];
-        }
-
-        $nonVatType = EtaInvoiceType::hasVat($invoiceType)
-            ? EtaInvoiceType::EXPORT_NO_VAT
-            : $invoiceType;
-
         return [
-            $company->itemCodeForType($nonVatType),
-            false,
+            $company->itemCodeForType($invoiceType),
+            EtaInvoiceType::hasVat($invoiceType),
         ];
-    }
-
-    private function isTaxedSection(?string $section, mixed $serviceStatus): bool
-    {
-        if ($section === InvoicePrintSectionMapper::TAX) {
-            return true;
-        }
-
-        if ($section === InvoicePrintSectionMapper::RECEIPT
-            || $section === InvoicePrintSectionMapper::ADDITIONAL
-            || $section === InvoicePrintSectionMapper::HIDDEN
-        ) {
-            return false;
-        }
-
-        return (int) $serviceStatus === ServiceCategoryStatusMapper::TAXED;
     }
 
     private function containerDescription(Booking $book, $container): string
@@ -565,6 +543,7 @@ class DesktopEtaInvoiceBuilder
         $vatAmount = $hasVat
             ? $this->money(((float) $amount * EtaInvoiceType::VAT_RATE) / 100)
             : 0;
+        // No-VAT invoices omit tax items entirely so ETA does not show T4 withholding.
         $taxableItems = $hasVat
             ? [[
                 'taxType' => 'T1',
@@ -572,12 +551,7 @@ class DesktopEtaInvoiceBuilder
                 'subType' => 'V009',
                 'rate' => 14,
             ]]
-            : [[
-                'taxType' => 'T4',
-                'amount' => 0,
-                'subType' => 'W014',
-                'rate' => 0,
-            ]];
+            : [];
 
         $unitValue ??= [
             'currencySold' => 'EGP',
@@ -588,7 +562,7 @@ class DesktopEtaInvoiceBuilder
             'description' => $description !== '' ? $description : 'بند',
             'itemType' => 'EGS',
             'itemCode' => $itemCode,
-            'unitType' => 'KGM',
+            'unitType' => 'JOB',
             'quantity' => 1,
             'internalCode' => $internalCode,
             'salesTotal' => $amount,

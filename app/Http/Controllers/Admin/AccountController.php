@@ -3121,7 +3121,8 @@ class AccountController extends Controller
             new FinancialPositionExport(
                 $built['companiesWithDebts'],
                 $built['reportDate'],
-                $built['totalDebts']
+                $built['totalDebts'],
+                $built['totalDebtsUsd']
             ),
             $fileName
         );

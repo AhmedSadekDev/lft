@@ -18,12 +18,14 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
     protected $companiesWithDebts;
     protected $reportDate;
     protected $totalDebts;
+    protected $totalDebtsUsd;
 
-    public function __construct($companiesWithDebts, $reportDate, $totalDebts)
+    public function __construct($companiesWithDebts, $reportDate, $totalDebts, $totalDebtsUsd = 0)
     {
         $this->companiesWithDebts = $companiesWithDebts;
         $this->reportDate = $reportDate;
         $this->totalDebts = $totalDebts;
+        $this->totalDebtsUsd = $totalDebtsUsd;
     }
 
     public function collection()
@@ -36,7 +38,8 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
                 $company['name'],
                 $company['email'],
                 $company['phone'],
-                number_format($company['balance'], 2),
+                number_format((float) ($company['balance'] ?? 0), 2),
+                number_format((float) ($company['balance_usd'] ?? 0), 2),
             ]);
         }
 
@@ -46,7 +49,8 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
                 'الإجمالي',
                 '',
                 '',
-                number_format($this->totalDebts, 2),
+                number_format((float) $this->totalDebts, 2),
+                number_format((float) $this->totalDebtsUsd, 2),
             ]);
         }
 
@@ -60,7 +64,8 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
             'اسم الشركة',
             'البريد الإلكتروني',
             'الهاتف',
-            'الرصيد المستحق',
+            'مستحق ج.م',
+            'مستحق $',
         ];
     }
 
@@ -77,6 +82,7 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
             'C' => 25,
             'D' => 15,
             'E' => 18,
+            'F' => 18,
         ];
     }
 
@@ -84,7 +90,7 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
     {
         $lastRow = $this->companiesWithDebts->count() + 2;
 
-        $sheet->getStyle('A1:E1')->applyFromArray([
+        $sheet->getStyle('A1:F1')->applyFromArray([
             'font' => [
                 'bold' => true,
                 'color' => ['rgb' => 'FFFFFF'],
@@ -106,7 +112,7 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
         ]);
 
         if ($this->companiesWithDebts->count() > 0) {
-            $sheet->getStyle('A2:E' . ($lastRow - 1))->applyFromArray([
+            $sheet->getStyle('A2:F' . ($lastRow - 1))->applyFromArray([
                 'borders' => [
                     'allBorders' => [
                         'borderStyle' => Border::BORDER_THIN,
@@ -118,14 +124,14 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
                 ],
             ]);
 
-            $sheet->getStyle('E2:E' . ($lastRow - 1))->applyFromArray([
+            $sheet->getStyle('E2:F' . ($lastRow - 1))->applyFromArray([
                 'font' => [
                     'bold' => true,
                     'color' => ['rgb' => 'D32F2F'],
                 ],
             ]);
 
-            $sheet->getStyle('A' . $lastRow . ':E' . $lastRow)->applyFromArray([
+            $sheet->getStyle('A' . $lastRow . ':F' . $lastRow)->applyFromArray([
                 'font' => [
                     'bold' => true,
                     'size' => 12,
@@ -145,7 +151,7 @@ class FinancialPositionExport implements FromCollection, WithHeadings, ShouldAut
                 ],
             ]);
 
-            $sheet->getStyle('E' . $lastRow)->applyFromArray([
+            $sheet->getStyle('E' . $lastRow . ':F' . $lastRow)->applyFromArray([
                 'font' => [
                     'color' => ['rgb' => 'D32F2F'],
                 ],

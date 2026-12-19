@@ -153,10 +153,10 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
         );
     }
 
-    public function test_taxed_and_untaxed_codes_split_correctly(): void
+    public function test_all_lines_follow_selected_invoice_type(): void
     {
         $builder = new DesktopEtaInvoiceBuilder();
-        $method = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'codeAndVatForLine');
+        $method = new ReflectionMethod(DesktopEtaInvoiceBuilder::class, 'codeAndVatForInvoiceType');
         $method->setAccessible(true);
 
         $company = new CompanyFatoorah();
@@ -167,13 +167,16 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
             'item_code_transit_no_vat' => 'EG-TRANSIT-121',
         ]);
 
-        [$taxedCode, $taxedVat] = $method->invoke($builder, $company, EtaInvoiceType::EXPORT_NO_VAT, true);
-        [$untaxedCode, $untaxedVat] = $method->invoke($builder, $company, EtaInvoiceType::EXPORT_NO_VAT, false);
+        [$exportCode, $exportVat] = $method->invoke($builder, $company, EtaInvoiceType::EXPORT_NO_VAT);
+        [$localCode, $localVat] = $method->invoke($builder, $company, EtaInvoiceType::LOCAL_VAT);
+        [$transitCode, $transitVat] = $method->invoke($builder, $company, EtaInvoiceType::TRANSIT_NO_VAT);
 
-        $this->assertSame('EG-LOCAL-101', $taxedCode);
-        $this->assertTrue($taxedVat);
-        $this->assertSame('EG-EXPORT-111', $untaxedCode);
-        $this->assertFalse($untaxedVat);
+        $this->assertSame('EG-EXPORT-111', $exportCode);
+        $this->assertFalse($exportVat);
+        $this->assertSame('EG-LOCAL-101', $localCode);
+        $this->assertTrue($localVat);
+        $this->assertSame('EG-TRANSIT-121', $transitCode);
+        $this->assertFalse($transitVat);
     }
 
     public function test_line_totals_match_eta_rules_for_vat_and_non_vat(): void
@@ -186,6 +189,7 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
         $this->assertSame(1000, $vatLine['salesTotal']);
         $this->assertSame(1000, $vatLine['netTotal']);
         $this->assertSame(1000, $vatLine['unitValue']['amountEGP']);
+        $this->assertSame('JOB', $vatLine['unitType']);
         $this->assertSame(140, $vatLine['taxableItems'][0]['amount']);
         $this->assertSame(1140, $vatLine['total']);
         $this->assertSame(
@@ -193,10 +197,11 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
             EtaMoney::round($vatLine['netTotal'] + $vatLine['taxableItems'][0]['amount'])
         );
 
-        $plain = $method->invoke($builder, 'ايصال', 'EG-EXPORT-111', 468.9, false, 'S2');
+        $plain = $method->invoke($builder, 'بياته مصاريف اخري', 'EG-EXPORT-111', 468.9, false, 'S2');
         $this->assertSame(468.9, $plain['salesTotal']);
         $this->assertSame(468.9, $plain['unitValue']['amountEGP']);
-        $this->assertSame(0, $plain['taxableItems'][0]['amount']);
+        $this->assertSame('JOB', $plain['unitType']);
+        $this->assertSame([], $plain['taxableItems']);
         $this->assertSame(468.9, $plain['total']);
     }
 
