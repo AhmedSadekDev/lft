@@ -266,10 +266,27 @@ class AccountController extends Controller
                     ->filter(fn ($p) => CompanyCurrencyLedger::paymentCountsTowardBalance($p))
                     ->max('created_at');
 
-                $invoiceBuckets = CompanyCurrencyLedger::invoiceTotals(
-                    $invoiceObj,
-                    fn ($inv) => $this->calculateInvoiceTotal($inv)
-                );
+                if (is_array($invoice) && array_key_exists('remaining_egp', $invoice)) {
+                    $invoiceBuckets = [
+                        InvoiceCurrency::EGP => (float) ($invoice['total_egp'] ?? 0),
+                        InvoiceCurrency::USD => (float) ($invoice['total_usd'] ?? 0),
+                    ];
+                    $paidBuckets = [
+                        InvoiceCurrency::EGP => (float) ($invoice['paid_egp'] ?? 0),
+                        InvoiceCurrency::USD => (float) ($invoice['paid_usd'] ?? 0),
+                    ];
+                    $remainingBuckets = [
+                        InvoiceCurrency::EGP => (float) ($invoice['remaining_egp'] ?? 0),
+                        InvoiceCurrency::USD => (float) ($invoice['remaining_usd'] ?? 0),
+                    ];
+                } else {
+                    $invoiceBuckets = CompanyCurrencyLedger::invoiceTotals(
+                        $invoiceObj,
+                        fn ($inv) => $this->calculateInvoiceTotal($inv)
+                    );
+                    $paidBuckets = CompanyCurrencyLedger::invoicePaid($invoiceObj);
+                    $remainingBuckets = CompanyCurrencyLedger::sub($invoiceBuckets, $paidBuckets);
+                }
 
                 if ($mode === 'detailed') {
                     $sectionRows = $this->buildDetailedInvoiceSectionRows(
@@ -281,6 +298,7 @@ class AccountController extends Controller
                         $legacyTotal
                     );
 
+                    $remainingAttached = false;
                     foreach ($sectionRows as $sectionRow) {
                         $sectionTotal = (float) ($sectionRow['total'] ?? 0);
                         $sectionBuckets = InvoiceCurrency::isUsd($invoiceObj->currency ?? null)
@@ -307,6 +325,11 @@ class AccountController extends Controller
                         $sectionRow['attention'] = $attention;
                         $sectionRow['certificate_number'] = $certificateNumber;
                         $sectionRow['payment_settled_at'] = $sectionLatest ?: $latestPaymentDate;
+                        $sectionRow['paid_egp'] = $remainingAttached ? 0 : $paidBuckets[InvoiceCurrency::EGP];
+                        $sectionRow['paid_usd'] = $remainingAttached ? 0 : $paidBuckets[InvoiceCurrency::USD];
+                        $sectionRow['remaining_egp'] = $remainingAttached ? 0 : $remainingBuckets[InvoiceCurrency::EGP];
+                        $sectionRow['remaining_usd'] = $remainingAttached ? 0 : $remainingBuckets[InvoiceCurrency::USD];
+                        $remainingAttached = true;
                         $sectionRow['running_balance'] = $runningBalances[InvoiceCurrency::EGP];
                         $sectionRow['running_balance_egp'] = $runningBalances[InvoiceCurrency::EGP];
                         $sectionRow['running_balance_usd'] = $runningBalances[InvoiceCurrency::USD];
@@ -344,6 +367,10 @@ class AccountController extends Controller
                             'attention' => $attention,
                             'certificate_number' => $certificateNumber,
                             'payment_settled_at' => $usdLatest ?: $latestPaymentDate,
+                            'paid_egp' => 0,
+                            'paid_usd' => $remainingAttached ? 0 : $paidBuckets[InvoiceCurrency::USD],
+                            'remaining_egp' => 0,
+                            'remaining_usd' => $remainingAttached ? 0 : $remainingBuckets[InvoiceCurrency::USD],
                             'current_debit' => $invoiceBuckets[InvoiceCurrency::USD],
                             'current_credit' => 0,
                             'running_balance' => $runningBalances[InvoiceCurrency::EGP],
@@ -380,7 +407,11 @@ class AccountController extends Controller
                         'attention' => $attention,
                         'certificate_number' => $certificateNumber,
                         'payment_settled_at' => $latestPaymentDate,
-                        'current_debit' => $invoiceBuckets[InvoiceCurrency::EGP] + $invoiceBuckets[InvoiceCurrency::USD],
+                        'paid_egp' => $paidBuckets[InvoiceCurrency::EGP],
+                        'paid_usd' => $paidBuckets[InvoiceCurrency::USD],
+                        'remaining_egp' => $remainingBuckets[InvoiceCurrency::EGP],
+                        'remaining_usd' => $remainingBuckets[InvoiceCurrency::USD],
+                        'current_debit' => $invoiceBuckets[InvoiceCurrency::EGP],
                         'current_credit' => 0,
                         'running_balance' => $runningBalances[InvoiceCurrency::EGP],
                         'running_balance_egp' => $runningBalances[InvoiceCurrency::EGP],

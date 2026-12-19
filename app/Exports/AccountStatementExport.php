@@ -103,6 +103,10 @@ class AccountStatementTransactionsSheet implements FromCollection, WithHeadings,
             $egp = (float) ($transaction['total_egp'] ?? (($transaction['type'] ?? '') === 'payment' ? 0 : ($transaction['total'] ?? 0)));
             $usd = (float) ($transaction['total_usd'] ?? 0);
 
+            $remainEgp = (float) ($transaction['remaining_egp'] ?? 0);
+            $remainUsd = (float) ($transaction['remaining_usd'] ?? 0);
+            $isInvoice = in_array($transaction['type'] ?? '', ['invoice', 'invoice_tax', 'invoice_receipt', 'invoice_additional'], true);
+
             $data->push([
                 $date->format('Y-m-d'),
                 $transaction['booking_number'] ?: '',
@@ -111,6 +115,8 @@ class AccountStatementTransactionsSheet implements FromCollection, WithHeadings,
                 $transaction['currency'] ?? '',
                 $egp != 0.0 ? number_format($egp, 2) : '',
                 $usd != 0.0 ? number_format($usd, 2) : '',
+                $isInvoice ? number_format($remainEgp, 2) : '',
+                $isInvoice ? number_format($remainUsd, 2) : '',
                 $transaction['attention'] ?? '',
                 $transaction['certificate_number'] ?? '',
                 $settledAt ? $settledAt->format('Y-m-d') : '',
@@ -119,13 +125,11 @@ class AccountStatementTransactionsSheet implements FromCollection, WithHeadings,
         }
 
         if ($this->transactions->count() > 0) {
-            $totalPreviousDebit = $this->transactions->sum('previous_debit');
-            $totalPreviousCredit = $this->transactions->sum('previous_credit');
-            $totalCurrentDebit = $this->transactions->sum('current_debit');
-            $totalCurrentCredit = $this->transactions->sum('current_credit');
+            $remainingEgp = (float) $this->transactions->sum(fn ($row) => (float) ($row['remaining_egp'] ?? 0));
+            $remainingUsd = (float) $this->transactions->sum(fn ($row) => (float) ($row['remaining_usd'] ?? 0));
 
             $data->push([
-                '', '', '', '', '', '', '', '', '', '', '',
+                '', '', '', '', '', '', '', '', '', '', '', '', '',
             ]);
 
             $data->push([
@@ -134,12 +138,14 @@ class AccountStatementTransactionsSheet implements FromCollection, WithHeadings,
                 '',
                 '',
                 '',
-                number_format($totalCurrentDebit - $totalCurrentCredit, 2),
+                number_format((float) $this->finalBalance, 2),
+                '',
+                number_format($remainingEgp, 2),
+                number_format($remainingUsd, 2),
                 '',
                 '',
                 '',
-                '',
-                'مدين: ' . number_format($totalCurrentDebit, 2) . ' / دائن: ' . number_format($totalCurrentCredit, 2),
+                'المتبقي على الفواتير غير المسددة/المسددة جزئياً',
             ]);
 
             $data->push([
@@ -149,6 +155,8 @@ class AccountStatementTransactionsSheet implements FromCollection, WithHeadings,
                 '',
                 '',
                 number_format(abs($this->finalBalance), 2),
+                '',
+                '',
                 '',
                 '',
                 '',
@@ -170,6 +178,8 @@ class AccountStatementTransactionsSheet implements FromCollection, WithHeadings,
             'العملة',
             'ج.م',
             '$',
+            'متبقي ج.م',
+            'متبقي $',
             'عناية',
             'رقم الشهادة',
             'تاريخ السداد',

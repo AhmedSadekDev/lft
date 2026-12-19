@@ -139,6 +139,8 @@
                             <th>العملة</th>
                             <th>ج.م</th>
                             <th>$</th>
+                            <th>متبقي ج.م</th>
+                            <th>متبقي $</th>
                             <th>عناية</th>
                             <th>رقم الشهادة</th>
                             <th>تاريخ السداد</th>
@@ -159,6 +161,9 @@
                                 }
                                 $egpAmount = (float) ($transaction['total_egp'] ?? (($transaction['currency'] ?? '') === '$' ? 0 : ($transaction['total'] ?? 0)));
                                 $usdAmount = (float) ($transaction['total_usd'] ?? 0);
+                                $isInvoiceRow = in_array($transaction['type'] ?? '', ['invoice', 'invoice_tax', 'invoice_receipt', 'invoice_additional'], true);
+                                $remainEgp = (float) ($transaction['remaining_egp'] ?? 0);
+                                $remainUsd = (float) ($transaction['remaining_usd'] ?? 0);
                             @endphp
 
                             <tr>
@@ -206,6 +211,13 @@
 
                                 <td class="{{ $usdAmount < 0 ? 'text-success' : 'text-danger' }} font-weight-bold">
                                     {{ number_format($usdAmount, 2) }}
+                                </td>
+
+                                <td class="font-weight-bold {{ $remainEgp > 0 ? 'text-danger' : 'text-muted' }}">
+                                    {{ $isInvoiceRow ? number_format($remainEgp, 2) : '-' }}
+                                </td>
+                                <td class="font-weight-bold {{ $remainUsd > 0 ? 'text-danger' : 'text-muted' }}">
+                                    {{ $isInvoiceRow ? number_format($remainUsd, 2) : '-' }}
                                 </td>
 
                                 <td>{{ $transaction['attention'] ?? '-' }}</td>
@@ -273,7 +285,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="11" class="py-4 text-muted">
+                                <td colspan="13" class="py-4 text-muted">
                                     لا توجد حركات
                                 </td>
                             </tr>

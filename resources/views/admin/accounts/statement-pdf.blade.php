@@ -126,6 +126,8 @@
                 <th>العملة</th>
                 <th class="num">ج.م</th>
                 <th class="num">$</th>
+                <th class="num">متبقي ج.م</th>
+                <th class="num">متبقي $</th>
                 <th>عناية</th>
                 <th>رقم الشهادة</th>
                 <th>تاريخ السداد</th>
@@ -142,6 +144,9 @@
                     }
                     $egp = (float) ($transaction['total_egp'] ?? (($transaction['type'] ?? '') === 'payment' ? 0 : ($transaction['total'] ?? 0)));
                     $usd = (float) ($transaction['total_usd'] ?? 0);
+                    $isInvoiceRow = in_array($transaction['type'] ?? '', ['invoice', 'invoice_tax', 'invoice_receipt', 'invoice_additional'], true);
+                    $remainEgp = (float) ($transaction['remaining_egp'] ?? 0);
+                    $remainUsd = (float) ($transaction['remaining_usd'] ?? 0);
                 @endphp
                 <tr>
                     <td class="date-cell">{{ $date->format('Y-m-d') }}</td>
@@ -151,6 +156,8 @@
                     <td>{{ $transaction['currency'] ?? '-' }}</td>
                     <td class="num {{ $egp < 0 ? 'text-success' : 'text-danger' }}">{{ $egp != 0.0 ? number_format($egp, 2) : '-' }}</td>
                     <td class="num {{ $usd < 0 ? 'text-success' : 'text-danger' }}">{{ $usd != 0.0 ? number_format($usd, 2) : '-' }}</td>
+                    <td class="num">{{ $isInvoiceRow ? number_format($remainEgp, 2) : '-' }}</td>
+                    <td class="num">{{ $isInvoiceRow ? number_format($remainUsd, 2) : '-' }}</td>
                     <td class="text-wrap">{{ $transaction['attention'] ?? '-' }}</td>
                     <td class="text-wrap">{{ $transaction['certificate_number'] ?? '-' }}</td>
                     <td class="date-cell">{{ $settledAt ? $settledAt->format('Y-m-d') : '-' }}</td>
@@ -158,7 +165,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="11" style="text-align: center; padding: 20px;">لا توجد حركات في هذه الفترة</td>
+                    <td colspan="13" style="text-align: center; padding: 20px;">لا توجد حركات في هذه الفترة</td>
                 </tr>
             @endforelse
 
@@ -170,7 +177,7 @@
                 @endphp
                 <tr class="summary-row">
                     <td colspan="5" style="text-align: right; padding-right: 10px; font-size: 9pt;">ملخص الفترة</td>
-                    <td colspan="6" style="text-align: center; font-size: 8.5pt;">
+                    <td colspan="8" style="text-align: center; font-size: 8.5pt;">
                         فواتير ج.م: {{ number_format($ti['EGP'] ?? 0, 2) }} / $: {{ number_format($ti['USD'] ?? 0, 2) }}
                         —
                         سداد ج.م: {{ number_format($tp['EGP'] ?? 0, 2) }} / $: {{ number_format($tp['USD'] ?? 0, 2) }}
@@ -178,7 +185,7 @@
                 </tr>
                 <tr class="final-balance-row">
                     <td colspan="5" style="text-align: right; padding-right: 10px; font-size: 9.5pt;">الرصيد النهائي (يوم {{ $toDate }})</td>
-                    <td colspan="6" class="num final-balance-amount" style="text-align: center; font-size: 10pt;">
+                    <td colspan="8" class="num final-balance-amount" style="text-align: center; font-size: 10pt;">
                         {{ number_format(abs($fb['EGP'] ?? 0), 2) }} ج.م
                         +
                         {{ number_format(abs($fb['USD'] ?? 0), 2) }} $
