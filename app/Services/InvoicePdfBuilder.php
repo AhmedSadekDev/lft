@@ -49,6 +49,8 @@ class InvoicePdfBuilder
             'booking.shippingAgent',
             'booking.bookingContainers.branch.factory',
             'booking.bookingPapers.images',
+            'booking.bookingServices.images',
+            'booking.expenses.images',
         ]);
 
         $currency = InvoiceCurrency::normalize($invoice->currency ?? InvoiceCurrency::EGP);
@@ -434,7 +436,11 @@ class InvoicePdfBuilder
         foreach (['tax', 'receipt', 'additional'] as $sectionKey) {
             foreach ($printData[$sectionKey]['items'] ?? [] as $item) {
                 if ($item instanceof BookingService) {
-                    $push($this->resolveServiceImagePath($item), $this->displayServiceName($this->safeFullName($item), $sectionKey));
+                    $this->pushServiceReceiptImages(
+                        $item,
+                        $this->displayServiceName($this->safeFullName($item), $sectionKey),
+                        $push
+                    );
 
                     continue;
                 }
@@ -442,17 +448,21 @@ class InvoicePdfBuilder
                 if (is_object($item) && ($item->type ?? null) === 'grouped_receipt') {
                     $label = 'إيصالات ' . trim((string) preg_replace('/^(ايصالات|إيصالات)\s*/iu', '', (string) ($item->group_key ?? '')));
                     foreach ($item->services ?? [] as $service) {
-                        $push($this->resolveServiceImagePath($service), $label);
+                        $this->pushServiceReceiptImages($service, $label, $push);
                     }
                     foreach ($item->expenses ?? [] as $expense) {
-                        $push($this->resolveExpenseImagePath($expense), $label);
+                        $this->pushExpenseReceiptImages($expense, $label, $push);
                     }
 
                     continue;
                 }
 
                 if (is_object($item) && ($item->type ?? null) === 'agent_expense_attachment' && isset($item->expense)) {
-                    $push($this->resolveExpenseImagePath($item->expense), $this->expenseTitle($item->expense, $sectionKey));
+                    $this->pushExpenseReceiptImages(
+                        $item->expense,
+                        $this->expenseTitle($item->expense, $sectionKey),
+                        $push
+                    );
                 }
             }
         }
@@ -546,45 +556,130 @@ class InvoicePdfBuilder
         return null;
     }
 
-    private function resolveServiceImagePath(object $service): ?string
+    /**
+     * Primary `image` column plus every extra morph image uploaded from the dashboard/app.
+     *
+     * @param  callable(?string, string): void  $push
+     */
+    private function pushServiceReceiptImages(object $service, string $caption, callable $push): void
     {
-        $raw = method_exists($service, 'getRawOriginal') ? $service->getRawOriginal('image') : ($service->image ?? null);
-        if (! is_string($raw) || trim($raw) === '' || preg_match('#^https?://#i', $raw)) {
-            return null;
+        $push($this->resolveServiceImagePath($service), $caption);
+
+        foreach ($this->extraReceiptImages($service) as $image) {
+            $push($this->resolveStoredImagePath($this->rawImageValue($image), ['services']), $caption);
+        }
+    }
+
+    /**
+     * Primary expense image plus every extra morph image.
+     *
+     * @param  callable(?string, string): void  $push
+     */
+    private function pushExpenseReceiptImages(object $expense, string $caption, callable $push): void
+    {
+        $push($this->resolveExpenseImagePath($expense), $caption);
+
+        foreach ($this->extraReceiptImages($expense) as $image) {
+            $push($this->resolveStoredImagePath($this->rawImageValue($image), ['expenses']), $caption);
+        }
+    }
+
+    /**
+     * @return iterable<int, object>
+     */
+    private function extraReceiptImages(object $model): iterable
+    {
+        try {
+            if (method_exists($model, 'relationLoaded') && $model->relationLoaded('images')) {
+                return $model->images ?? [];
+            }
+            if (method_exists($model, 'images')) {
+                return $model->images()->orderBy('id')->get();
+            }
+        } catch (\Throwable $e) {
+            return [];
         }
 
-        $name = basename(str_replace('\\', '/', $raw));
-        $candidates = [
-            storage_path('app/public/services/' . $name),
-            public_path('storage/services/' . $name),
-            public_path('Admin/images/services/' . $name),
-            storage_path('app/public/' . ltrim(str_replace('\\', '/', $raw), '/')),
-        ];
+        return [];
+    }
 
-        foreach ($candidates as $candidate) {
-            if (is_file($candidate)) {
-                return $candidate;
+    private function rawImageValue(object $image): ?string
+    {
+        if (method_exists($image, 'getAttributes')) {
+            $raw = $image->getAttributes()['image'] ?? null;
+            if (is_string($raw) && trim($raw) !== '') {
+                return $raw;
+            }
+        }
+        if (method_exists($image, 'getRawOriginal')) {
+            $raw = $image->getRawOriginal('image');
+            if (is_string($raw) && trim($raw) !== '') {
+                return $raw;
             }
         }
 
-        return null;
+        $raw = $image->image ?? null;
+
+        return is_string($raw) ? $raw : null;
+    }
+
+    private function resolveServiceImagePath(object $service): ?string
+    {
+        $raw = null;
+        if (method_exists($service, 'getAttributes')) {
+            $raw = $service->getAttributes()['image'] ?? null;
+        }
+        if ((! is_string($raw) || trim($raw) === '') && method_exists($service, 'getRawOriginal')) {
+            $raw = $service->getRawOriginal('image');
+        }
+
+        return $this->resolveStoredImagePath(is_string($raw) ? $raw : null, ['services']);
     }
 
     private function resolveExpenseImagePath(object $expense): ?string
     {
-        $raw = $expense->image_agent_expenses ?? null;
-        if (! is_string($raw) || trim($raw) === '') {
+        $raw = null;
+        if (method_exists($expense, 'getAttributes')) {
+            $raw = $expense->getAttributes()['image_agent_expenses'] ?? null;
+        }
+        if ((! is_string($raw) || trim($raw) === '') && method_exists($expense, 'getRawOriginal')) {
+            $raw = $expense->getRawOriginal('image_agent_expenses');
+        }
+
+        return $this->resolveStoredImagePath(is_string($raw) ? $raw : null, ['expenses']);
+    }
+
+    /**
+     * @param  array<int, string>  $folderHints
+     */
+    private function resolveStoredImagePath(?string $raw, array $folderHints): ?string
+    {
+        if (! is_string($raw) || trim($raw) === '' || preg_match('#^https?://#i', $raw)) {
             return null;
         }
 
-        $name = basename(str_replace('\\', '/', $raw));
-        $candidates = [
-            public_path('Admin/images/expenses/' . $name),
-            storage_path('app/public/expenses/' . $name),
-            public_path('storage/expenses/' . $name),
-        ];
+        $relative = ltrim(str_replace('\\', '/', $raw), '/');
+        $extension = strtolower(pathinfo($relative, PATHINFO_EXTENSION));
+        if (! in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+            return null;
+        }
 
-        foreach ($candidates as $candidate) {
+        $candidates = [];
+        if (str_contains($relative, '/')) {
+            $candidates[] = storage_path('app/public/' . $relative);
+            $candidates[] = public_path('storage/' . $relative);
+            $candidates[] = public_path('Admin/images/' . $relative);
+        }
+
+        $name = basename($relative);
+        foreach ($folderHints as $folder) {
+            $folder = trim($folder, '/');
+            $candidates[] = storage_path('app/public/' . $folder . '/' . $name);
+            $candidates[] = public_path('storage/' . $folder . '/' . $name);
+            $candidates[] = public_path('Admin/images/' . $folder . '/' . $name);
+        }
+
+        foreach (array_unique($candidates) as $candidate) {
             if (is_file($candidate)) {
                 return $candidate;
             }

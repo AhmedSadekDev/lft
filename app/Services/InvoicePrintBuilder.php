@@ -48,7 +48,9 @@ class InvoicePrintBuilder
             'bookingServices.service.serviceCategory',
             'bookingServices.agent',
             'bookingServices.creator',
+            'bookingServices.images',
             'expenses.service.serviceCategory',
+            'expenses.images',
         ]);
 
         $baseNumber = (string) ($invoice->invoice_number ?? '');
@@ -86,7 +88,7 @@ class InvoicePrintBuilder
 
         $agentExpenseRows = AgentExpense::forBooking($booking->id)
             ->standaloneFromBookingService()
-            ->with(['service.serviceCategory', 'agent', 'bookingService.agent', 'bookingService.creator'])
+            ->with(['service.serviceCategory', 'agent', 'bookingService.agent', 'bookingService.creator', 'images'])
             ->whereHas('service.serviceCategory', function ($q) {
                 $q->whereIn('invoice_print_section', [
                     InvoicePrintSectionMapper::ADDITIONAL,
