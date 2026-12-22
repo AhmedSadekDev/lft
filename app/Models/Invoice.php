@@ -374,15 +374,45 @@ class Invoice extends Model
     }
 
     /**
-     * Grand receivable (I + R/S services ± commercial adjustment) from stored invoice fields.
-     * Not the tax-paper-only total (`invoice_total_after_tax`).
+     * Grand receivable matching the printed invoice (I + R + S ± commercial adjustment).
+     * Stored taxed-service snapshots must not be added on top of invoice_total_before_tax,
+     * because that accessor already includes non-receipt taxed services.
      */
     public function receivableTotal(): float
     {
+        try {
+            if (! $this->relationLoaded('booking') && $this->booking_id) {
+                $this->load('booking');
+            }
+            if ($this->booking) {
+                $print = app(\App\Services\InvoicePrintBuilder::class)->build($this);
+
+                return round((float) ($print['combined_total'] ?? 0), 2);
+            }
+        } catch (\Throwable $e) {
+            // Fall back to stored fields when print lines cannot be rebuilt.
+        }
+
+        return $this->receivableTotalFromStoredFields();
+    }
+
+    /**
+     * Stored-field fallback without double-counting taxed services already inside
+     * the live invoice_total_before_tax accessor.
+     */
+    public function receivableTotalFromStoredFields(): float
+    {
+        $transport = (float) ($this->transportation_total_before_vat ?? 0);
+        $beforeTax = (float) ($this->invoice_total_before_tax ?? 0);
+        $taxedStored = (float) ($this->taxed_services_total_before_vat ?? 0);
+        $untaxedStored = (float) ($this->untaxed_services_total_before_vat ?? 0);
+        $alreadyIncludedTaxed = max(0.0, round($beforeTax - $transport, 2));
+        $taxedStillToAdd = max(0.0, round($taxedStored - $alreadyIncludedTaxed, 2));
+
         return round(
-            (float) ($this->invoice_total_before_tax ?? 0)
-            + (float) ($this->taxed_services_total_before_vat ?? 0)
-            + (float) ($this->untaxed_services_total_before_vat ?? 0)
+            $beforeTax
+            + $taxedStillToAdd
+            + $untaxedStored
             + (float) ($this->value_added_tax_amount ?? 0)
             - (float) ($this->sales_tax_amount ?? 0)
             + (float) $this->commercialAdjustmentSigned(),

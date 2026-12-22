@@ -2057,8 +2057,7 @@ class AccountController extends Controller
     }
 
     /**
-     * إجمالي الفاتورة للرصيد/الكشف — من الحقول المحفوظة (سريع).
-     * أسطر I/R/S التفصيلية تُبنى من InvoicePrintBuilder مرة واحدة عند الحاجة فقط.
+     * إجمالي الفاتورة للرصيد/الكشف — مطابق لإجمالي الطباعة (I + R + S ± التسوية).
      */
     private function calculateInvoiceTotal($invoice)
     {
