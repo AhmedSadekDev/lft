@@ -19,14 +19,24 @@ class ExpenseController extends Controller
 {
     public function agent_expenses(Request $request, Agent $agent)
     {
-        $from = $request->input('from');
-        $to = $request->input('to');
+        [$from, $to, $day] = $this->statementPeriod($request);
 
-        $statement = app(AgentCustodyStatementService::class)->build($agent, $from, $to);
+        $statementService = app(AgentCustodyStatementService::class);
+        $statement = $statementService->build($agent, $from, $to);
         $allExpenses = $statement['rows']->map(fn (array $row) => $row['model'])->values();
         $balancesByKey = $statement['balances_by_key'];
         $openingBalance = $statement['opening_balance'];
         $closingBalance = $statement['closing_balance'];
+        $effectiveByKey = [];
+        foreach ($statement['rows'] as $row) {
+            $effectiveByKey[$row['key']] = $row['effective_at'];
+        }
+
+        $walletBalance = round((float) $agent->wallet, 2);
+        $statementBalance = ($from || $to)
+            ? $statementService->build($agent)['closing_balance']
+            : $closingBalance;
+        $walletGap = round($walletBalance - $statementBalance, 2);
 
         $expenseModels = new EloquentCollection(
             $allExpenses->filter(fn ($item) => $item instanceof AgentExpense)->all()
@@ -56,19 +66,38 @@ class ExpenseController extends Controller
             'balancesByKey',
             'openingBalance',
             'closingBalance',
+            'effectiveByKey',
+            'walletBalance',
+            'statementBalance',
+            'walletGap',
             'from',
-            'to'
+            'to',
+            'day'
         ));
     }
 
     public function export_agent_expenses(Request $request, Agent $agent)
     {
+        [$from, $to] = $this->statementPeriod($request);
         $filename = 'agent-account-' . $agent->id . '-' . now()->format('Y-m-d') . '.xlsx';
 
         return Excel::download(
-            new AgentAccountExport($agent, $request->input('from'), $request->input('to')),
+            new AgentAccountExport($agent, $from, $to),
             $filename
         );
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string, 2: ?string}
+     */
+    private function statementPeriod(Request $request): array
+    {
+        $day = $request->input('day');
+        if (is_string($day) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) {
+            return [$day, $day, $day];
+        }
+
+        return [$request->input('from'), $request->input('to'), null];
     }
 
     public function review_agent_expenses(Agent $agent, Request $request)

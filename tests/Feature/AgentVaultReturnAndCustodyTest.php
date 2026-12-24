@@ -252,6 +252,41 @@ class AgentVaultReturnAndCustodyTest extends TestCase
         $this->assertSame([$approved->id, $pending->id], $rows->pluck('id')->all());
     }
 
+    public function test_agent_expenses_day_filter_shows_balance_before_that_day(): void
+    {
+        MoneyTransfer::create([
+            'value' => 5000,
+            'type' => MoneyTransfer::fromDashboard,
+            'transferer_type' => User::class,
+            'transferer_id' => 1,
+            'transfered_type' => Agent::class,
+            'transfered_id' => 1,
+            'created_at' => '2026-12-22 09:00:00',
+            'updated_at' => '2026-12-22 09:00:00',
+        ]);
+        MoneyTransfer::create([
+            'value' => 1200,
+            'type' => MoneyTransfer::fromDashboard,
+            'transferer_type' => User::class,
+            'transferer_id' => 1,
+            'transfered_type' => Agent::class,
+            'transfered_id' => 1,
+            'created_at' => '2026-12-23 11:00:00',
+            'updated_at' => '2026-12-23 11:00:00',
+        ]);
+
+        $view = app(ExpenseController::class)->agent_expenses(
+            Request::create('/agent_expenses/1', 'GET', ['day' => '2026-12-23']),
+            Agent::findOrFail(1)
+        );
+        $data = $view->getData();
+
+        $this->assertSame('2026-12-23', $data['day']);
+        $this->assertSame(5000.0, (float) $data['openingBalance']);
+        $this->assertSame(6200.0, (float) $data['closingBalance']);
+        $this->assertCount(1, $data['allExpenses']);
+    }
+
     public function test_custody_statement_running_balance_after_approved_expense_only(): void
     {
         MoneyTransfer::create([

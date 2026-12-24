@@ -236,8 +236,20 @@
                             <strong>{{ number_format((float) $closingBalance, 2) }}</strong>
                         </span>
                     @endisset
+                    @isset($walletBalance)
+                        <span class="lft-exp-chip">
+                            رصيد المحفظة الآن
+                            <strong>{{ number_format((float) $walletBalance, 2) }}</strong>
+                        </span>
+                    @endisset
+                    @isset($walletGap)
+                        <span class="lft-exp-chip {{ abs((float) $walletGap) > 0.009 ? 'is-pending' : 'is-done' }}">
+                            فرق المحفظة عن الكشف
+                            <strong>{{ number_format((float) $walletGap, 2) }}</strong>
+                        </span>
+                    @endisset
                 </div>
-                <a href="{{ route('expenses.agent_expenses.export', array_filter(['agent' => $agent, 'from' => request('from'), 'to' => request('to')])) }}" class="btn btn-success font-weight-bolder">
+                <a href="{{ route('expenses.agent_expenses.export', array_filter(['agent' => $agent, 'day' => $day ?? request('day'), 'from' => $day ?? request('from'), 'to' => $day ?? request('to')])) }}" class="btn btn-success font-weight-bolder">
                     <i class="fas fa-file-excel"></i> تصدير Excel
                 </a>
                 @if ($awaitingReviewIds->isNotEmpty())
@@ -273,35 +285,47 @@
             <form method="GET" action="{{ route('expenses.agent_expenses', $agent) }}" class="mb-4">
                 <div class="row align-items-end" style="gap: 0;">
                     <div class="col-md-3 col-sm-6 mb-2">
+                        <label for="dayDate" class="font-weight-bold mb-1">يوم محدد</label>
+                        <input type="date" id="dayDate" name="day" value="{{ $day ?? request('day') }}" class="form-control">
+                    </div>
+                    <div class="col-md-3 col-sm-6 mb-2">
                         <label for="fromDate" class="font-weight-bold mb-1">من تاريخ</label>
-                        <input type="date" id="fromDate" name="from" value="{{ request('from') }}" class="form-control">
+                        <input type="date" id="fromDate" name="from" value="{{ ($day ?? null) ? '' : request('from') }}" class="form-control">
                     </div>
                     <div class="col-md-3 col-sm-6 mb-2">
                         <label for="toDate" class="font-weight-bold mb-1">إلى تاريخ</label>
-                        <input type="date" id="toDate" name="to" value="{{ request('to') }}" class="form-control">
+                        <input type="date" id="toDate" name="to" value="{{ ($day ?? null) ? '' : request('to') }}" class="form-control">
                     </div>
-                    <div class="col-md-6 col-sm-12 mb-2 d-flex flex-wrap" style="gap: 8px;">
+                    <div class="col-md-3 col-sm-12 mb-2 d-flex flex-wrap" style="gap: 8px;">
                         <button type="submit" class="btn btn-primary font-weight-bolder">
                             <i class="fas fa-filter"></i> تطبيق الفلتر
                         </button>
-                        @if(request('from') || request('to'))
+                        @if(request('day') || request('from') || request('to'))
                             <a href="{{ route('expenses.agent_expenses', $agent) }}" class="btn btn-light font-weight-bolder">
                                 إلغاء الفلتر
                             </a>
                         @endif
                     </div>
                 </div>
-                @if(request('from') || request('to'))
+                @if(!empty($day))
+                    <div class="text-muted font-size-sm mt-1">
+                        يوم {{ $day }}:
+                        الرصيد قبل اليوم {{ number_format((float) $openingBalance, 2) }}
+                        — حركات اليوم {{ $allExpenses->count() }}
+                        — الرصيد آخر اليوم {{ number_format((float) $closingBalance, 2) }}
+                    </div>
+                @elseif(request('from') || request('to'))
                     <div class="text-muted font-size-sm mt-1">
                         الفلتر النشط:
                         @if(request('from')) من {{ request('from') }} @endif
                         @if(request('to')) إلى {{ request('to') }} @endif
+                        — الرصيد قبل الفترة {{ number_format((float) $openingBalance, 2) }}
                     </div>
                 @endif
             </form>
 
             <div class="table-responsive">
-                <table class="table table-hover lft-exp-table" id="table">
+                <table class="table table-hover lft-exp-table no-datatable" id="table">
                     <thead class="thead-light">
                         <tr>
                             <th scope="col" style="width: 42px;" class="text-center">
@@ -341,6 +365,7 @@
                                 $createdAt = method_exists($allExpense, 'getRawOriginal')
                                     ? $allExpense->getRawOriginal('created_at')
                                     : ($allExpense->created_at ?? null);
+                                $effectiveAt = ($effectiveByKey ?? [])[$rowKey] ?? null;
                                 $imageName = $isExpense ? $allExpense->image_agent_expenses : null;
                                 // primary receipt + every extra image sent through the multi-image `images` key
                                 $receiptUrls = $isExpense ? $allExpense->allImageUrls() : [];
@@ -408,8 +433,11 @@
                                 </td>
                                 <td>
                                     <span class="lft-exp-date">
-                                        {{ $createdAt ? \Carbon\Carbon::parse($createdAt)->format('Y-m-d H:i') : '—' }}
+                                        {{ $effectiveAt ? \Carbon\Carbon::parse($effectiveAt)->format('Y-m-d H:i') : ($createdAt ? \Carbon\Carbon::parse($createdAt)->format('Y-m-d H:i') : '—') }}
                                     </span>
+                                    @if($createdAt && $effectiveAt && \Carbon\Carbon::parse($createdAt)->format('Y-m-d H:i') !== \Carbon\Carbon::parse($effectiveAt)->format('Y-m-d H:i'))
+                                        <div class="text-muted" style="font-size: 11px;">إنشاء {{ \Carbon\Carbon::parse($createdAt)->format('Y-m-d H:i') }}</div>
+                                    @endif
                                 </td>
                                 <td>
                                     @if ($isExpense)
