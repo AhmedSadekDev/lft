@@ -11,8 +11,11 @@ class FleetTrip extends Model
     public const KINDS = [
         'external_office' => 'نقلة لمكتب خارجي',
         'reefer' => 'براد دولي',
-        'container' => 'حاوية',
         'other' => 'أخرى',
+    ];
+
+    public const LEGACY_KINDS = [
+        'container' => 'حاوية',
     ];
 
     protected $guarded = [];
@@ -39,6 +42,6 @@ class FleetTrip extends Model
 
     public function kindLabel(): string
     {
-        return self::KINDS[$this->kind] ?? $this->kind;
+        return self::KINDS[$this->kind] ?? self::LEGACY_KINDS[$this->kind] ?? $this->kind;
     }
 }

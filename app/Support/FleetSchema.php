@@ -8,7 +8,9 @@ class FleetSchema
 {
     public static function carsReady(): bool
     {
-        return Schema::hasColumn('cars', 'ownership');
+        return Schema::hasColumn('cars', 'ownership')
+            && Schema::hasColumn('cars', 'fleet_name')
+            && Schema::hasColumn('cars', 'odometer');
     }
 
     public static function ready(): bool
@@ -18,6 +20,10 @@ class FleetSchema
             && Schema::hasTable('fleet_stock_issues')
             && Schema::hasTable('fleet_maintenances')
             && Schema::hasTable('fleet_trips')
-            && Schema::hasTable('fleet_driver_entries');
+            && Schema::hasTable('fleet_driver_entries')
+            && Schema::hasColumn('fleet_maintenances', 'driver_id')
+            && Schema::hasColumn('fleet_maintenances', 'driver_entry_id')
+            && Schema::hasColumn('fleet_driver_entries', 'source')
+            && Schema::hasColumn('fleet_driver_entries', 'fleet_maintenance_id');
     }
 }

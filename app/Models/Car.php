@@ -30,6 +30,22 @@ class Car extends Model
         return $query->where('ownership', self::OWNERSHIP_COMPANY);
     }
 
+    public function rememberOdometer($odometer): void
+    {
+        if ($odometer === null || $odometer === '') {
+            return;
+        }
+
+        $next = (int) $odometer;
+        $current = $this->odometer === null ? null : (int) $this->odometer;
+        if ($current !== null && $next < $current) {
+            return;
+        }
+
+        $this->odometer = $next;
+        $this->save();
+    }
+
     public function getCreatedAtAttribute($value)
     {
         return date('Y-m-d', strtotime($value));

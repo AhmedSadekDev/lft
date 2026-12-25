@@ -44,6 +44,11 @@ class FleetDriverEntry extends Model
         return $this->belongsTo(FleetTrip::class, 'fleet_trip_id');
     }
 
+    public function isManual(): bool
+    {
+        return ($this->source ?? 'manual') === 'manual' && ! $this->fleet_trip_id && ! $this->fleet_maintenance_id;
+    }
+
     public function signedAmount(): float
     {
         $amount = round((float) $this->amount, 2);

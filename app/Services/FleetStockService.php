@@ -10,13 +10,27 @@ use Illuminate\Validation\ValidationException;
 
 class FleetStockService
 {
+    public static function canonicalPartName(string $name): string
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? $name);
+        $name = strtr($name, [
+            'ة' => 'ه',
+            'أ' => 'ا',
+            'إ' => 'ا',
+            'آ' => 'ا',
+            'ى' => 'ي',
+        ]);
+
+        return mb_strtolower($name, 'UTF-8');
+    }
+
     public function purchase(array $data, ?int $userId): FleetStockBatch
     {
         $qty = round((float) $data['quantity'], 3);
         $unit = round((float) $data['unit_cost'], 2);
 
         return FleetStockBatch::create([
-            'part_name' => trim($data['part_name']),
+            'part_name' => self::canonicalPartName($data['part_name']),
             'quantity' => $qty,
             'remaining_qty' => $qty,
             'unit_cost' => $unit,
@@ -38,16 +52,16 @@ class FleetStockService
             if (! $car->isCompanyOwned()) {
                 throw ValidationException::withMessages(['car_id' => 'الصرف للعربية يتم على سيارات الشركة فقط']);
             }
-
-            $part = trim($data['part_name']);
+            $part = self::canonicalPartName($data['part_name']);
             $needed = round((float) $data['quantity'], 3);
             $batches = FleetStockBatch::query()
-                ->where('part_name', $part)
                 ->where('remaining_qty', '>', 0)
                 ->orderBy('purchased_at')
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->get();
+                ->get()
+                ->filter(fn (FleetStockBatch $batch) => self::canonicalPartName((string) $batch->part_name) === $part)
+                ->values();
 
             $available = round((float) $batches->sum('remaining_qty'), 3);
             if ($needed <= 0 || $available + 0.0001 < $needed) {
@@ -86,12 +100,41 @@ class FleetStockService
                 $needed = round($needed - $take, 3);
             }
 
-            if (! empty($data['odometer'])) {
-                $car->odometer = (int) $data['odometer'];
-                $car->save();
-            }
+            $car->rememberOdometer($data['odometer'] ?? null);
 
             return $issues;
+        });
+    }
+
+    public function reverseIssue(FleetStockIssue $issue): void
+    {
+        DB::transaction(function () use ($issue) {
+            $locked = FleetStockIssue::query()->lockForUpdate()->findOrFail($issue->id);
+            $batch = FleetStockBatch::query()->lockForUpdate()->find($locked->batch_id);
+            if (! $batch) {
+                throw ValidationException::withMessages(['issue' => 'دفعة الشراء المرتبطة بالصرف غير موجودة']);
+            }
+
+            $batch->remaining_qty = round((float) $batch->remaining_qty + (float) $locked->quantity, 3);
+            if ((float) $batch->remaining_qty - (float) $batch->quantity > 0.0001) {
+                throw ValidationException::withMessages(['issue' => 'إرجاع الصرف هيزوّد رصيد الدفعة عن الكمية المشتراة']);
+            }
+            $batch->save();
+            $locked->delete();
+        });
+    }
+
+    public function deleteUnusedBatch(FleetStockBatch $batch): void
+    {
+        DB::transaction(function () use ($batch) {
+            $locked = FleetStockBatch::query()->lockForUpdate()->findOrFail($batch->id);
+            if (abs((float) $locked->remaining_qty - (float) $locked->quantity) > 0.0001) {
+                throw ValidationException::withMessages(['batch' => 'الدفعة اتصرف منها، ارجع الصرف الأول']);
+            }
+            if (FleetStockIssue::query()->where('batch_id', $locked->id)->exists()) {
+                throw ValidationException::withMessages(['batch' => 'الدفعة عليها صرف، ارجع الصرف الأول']);
+            }
+            $locked->delete();
         });
     }
 

@@ -11,7 +11,7 @@
         <div class="alert alert-danger">{{ $errors->first() }}</div>
     @endif
 
-    <div class="alert alert-light border">قيمة المخزن الآن: <strong>{{ number_format($garageValue, 2) }}</strong> ج.م. التكلفة تنتقل لحساب العربية عند الصرف.</div>
+    <div class="alert alert-light border">قيمة المخزن الآن: <strong>{{ number_format($garageValue, 2) }}</strong> ج.م. التكلفة تنتقل لحساب العربية عند الصرف. الشراء والصرف هنا داخل الجراج، ومش بيتسجلوا في الخزنة.</div>
 
     @if(has_app_permission('fleet.manage'))
     <div class="row">
@@ -79,6 +79,68 @@
                         </tr>
                     @empty
                         <tr><td colspan="3" class="text-muted">المخزن فارغ</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card card-custom gutter-b">
+        <div class="card-header"><h3 class="card-title">دفعات الشراء</h3></div>
+        <div class="card-body table-responsive">
+            <table class="table no-datatable">
+                <thead><tr><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>المتبقي</th><th>تكلفة الوحدة</th><th></th></tr></thead>
+                <tbody>
+                    @forelse($batches as $batch)
+                        <tr>
+                            <td>{{ $batch->purchased_at?->format('Y-m-d') }}</td>
+                            <td>{{ $batch->part_name }}</td>
+                            <td>{{ number_format($batch->quantity, 3) }}</td>
+                            <td>{{ number_format($batch->remaining_qty, 3) }}</td>
+                            <td>{{ number_format($batch->unit_cost, 2) }}</td>
+                            <td>
+                                @if(has_app_permission('fleet.manage') && abs((float) $batch->remaining_qty - (float) $batch->quantity) < 0.0001)
+                                    <form method="POST" action="{{ route('fleet.garage.batches.destroy', $batch) }}" onsubmit="return confirm('مسح دفعة الشراء؟')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-sm btn-light-danger">مسح</button>
+                                    </form>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="text-muted">لا توجد دفعات</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card card-custom gutter-b">
+        <div class="card-header"><h3 class="card-title">حركة الصرف</h3></div>
+        <div class="card-body table-responsive">
+            <table class="table no-datatable">
+                <thead><tr><th>التاريخ</th><th>الصنف</th><th>العربية</th><th>الكمية</th><th>التكلفة</th><th></th></tr></thead>
+                <tbody>
+                    @forelse($issues as $issue)
+                        <tr>
+                            <td>{{ $issue->issued_at?->format('Y-m-d') }}</td>
+                            <td>{{ $issue->part_name }}</td>
+                            <td>{{ $issue->car?->fleetLabel() ?? '—' }}</td>
+                            <td>{{ number_format($issue->quantity, 3) }}</td>
+                            <td>{{ number_format($issue->total_cost, 2) }}</td>
+                            <td>
+                                @if(has_app_permission('fleet.manage'))
+                                    <form method="POST" action="{{ route('fleet.garage.issues.destroy', $issue) }}" onsubmit="return confirm('إرجاع الصرف للمخزن؟')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-sm btn-light-danger">إرجاع</button>
+                                    </form>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="text-muted">لا يوجد صرف</td></tr>
                     @endforelse
                 </tbody>
             </table>

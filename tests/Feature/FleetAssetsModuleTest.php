@@ -65,12 +65,65 @@ class FleetAssetsModuleTest extends TestCase
             $table->unsignedBigInteger('driver_id');
             $table->unsignedBigInteger('car_id')->nullable();
             $table->unsignedBigInteger('fleet_trip_id')->nullable();
+            $table->unsignedBigInteger('fleet_maintenance_id')->nullable();
+            $table->string('source')->default('manual');
             $table->date('entry_date');
             $table->string('kind');
             $table->string('category')->nullable();
             $table->decimal('amount', 14, 2);
             $table->text('notes')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('fleet_maintenances', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('car_id');
+            $table->unsignedBigInteger('driver_id')->nullable();
+            $table->unsignedBigInteger('driver_entry_id')->nullable();
+            $table->date('maintained_at');
+            $table->unsignedInteger('odometer')->nullable();
+            $table->string('title');
+            $table->decimal('cost', 14, 2);
+            $table->boolean('paid_from_custody')->default(false);
+            $table->text('notes')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('fleet_trips', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('car_id');
+            $table->unsignedBigInteger('driver_id')->nullable();
+            $table->date('trip_date');
+            $table->unsignedInteger('odometer')->nullable();
+            $table->string('kind')->default('other');
+            $table->string('destination')->nullable();
+            $table->string('counterparty')->nullable();
+            $table->decimal('trip_amount', 14, 2)->default(0);
+            $table->text('notes')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('delivery_policies', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('car_id')->nullable();
+            $table->unsignedBigInteger('driver_id')->nullable();
+            $table->date('date')->nullable();
+            $table->decimal('cost', 14, 2)->nullable();
+            $table->boolean('is_settled')->default(false);
+            $table->timestamps();
+        });
+        Schema::create('money_transfers', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('delivery_policy_id')->nullable();
+            $table->unsignedTinyInteger('type')->default(3);
+            $table->decimal('value', 14, 2)->default(0);
+            $table->timestamps();
+        });
+        Schema::create('agent_expenses', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('delivery_policy_id')->nullable();
+            $table->decimal('value', 14, 2)->default(0);
+            $table->timestamp('voided_at')->nullable();
             $table->timestamps();
         });
     }
@@ -143,5 +196,173 @@ class FleetAssetsModuleTest extends TestCase
         ]);
 
         $this->assertSame(700.0, app(FleetReportService::class)->driverBalance($driver->id));
+    }
+
+    public function test_part_names_match_after_arabic_letter_variants(): void
+    {
+        $car = Car::create(['car_number' => '101', 'ownership' => 'company']);
+        $stock = app(FleetStockService::class);
+        $stock->purchase([
+            'part_name' => 'فردة كاوتش',
+            'quantity' => 2,
+            'unit_cost' => 100,
+            'purchased_at' => '2026-12-01',
+        ], 1);
+
+        $issues = $stock->issueToCar([
+            'part_name' => 'فرده  كاوتش',
+            'car_id' => $car->id,
+            'quantity' => 1,
+            'issued_at' => '2026-12-02',
+        ], 1);
+
+        $this->assertCount(1, $issues);
+        $this->assertSame(100.0, $stock->garageValue());
+    }
+
+    public function test_issue_can_be_reversed_and_odometer_cannot_go_backwards(): void
+    {
+        $car = Car::create(['car_number' => '101', 'ownership' => 'company', 'odometer' => 1000]);
+        $stock = app(FleetStockService::class);
+        $stock->purchase([
+            'part_name' => 'فلتر',
+            'quantity' => 1,
+            'unit_cost' => 200,
+            'purchased_at' => '2026-12-01',
+        ], 1);
+
+        $issues = $stock->issueToCar([
+            'part_name' => 'فلتر',
+            'car_id' => $car->id,
+            'quantity' => 1,
+            'issued_at' => '2026-12-02',
+            'odometer' => 1100,
+        ], 1);
+        $stock->reverseIssue($issues[0]);
+        $this->assertSame(200.0, $stock->garageValue());
+        $this->assertSame(1100, (int) $car->fresh()->odometer);
+
+        $stock->purchase([
+            'part_name' => 'فلتر',
+            'quantity' => 1,
+            'unit_cost' => 200,
+            'purchased_at' => '2026-12-03',
+        ], 1);
+        $stock->issueToCar([
+            'part_name' => 'فلتر',
+            'car_id' => $car->id,
+            'quantity' => 1,
+            'issued_at' => '2026-12-03',
+            'odometer' => 900,
+        ], 1);
+        $this->assertSame(1100, (int) $car->fresh()->odometer);
+    }
+
+    public function test_custody_maintenance_hits_the_driver_once(): void
+    {
+        $driver = Driver::create(['name' => 'سواق']);
+        $car = Car::create(['car_number' => '101', 'ownership' => 'company']);
+        $maintenance = \App\Models\FleetMaintenance::create([
+            'car_id' => $car->id,
+            'driver_id' => $driver->id,
+            'maintained_at' => '2026-12-05',
+            'title' => 'تيل',
+            'cost' => 800,
+            'paid_from_custody' => true,
+        ]);
+        $entry = FleetDriverEntry::create([
+            'driver_id' => $driver->id,
+            'car_id' => $car->id,
+            'fleet_maintenance_id' => $maintenance->id,
+            'source' => 'maintenance',
+            'entry_date' => '2026-12-05',
+            'kind' => 'expense',
+            'category' => 'maintenance',
+            'amount' => 800,
+        ]);
+        $maintenance->driver_entry_id = $entry->id;
+        $maintenance->save();
+
+        FleetDriverEntry::create([
+            'driver_id' => $driver->id,
+            'car_id' => $car->id,
+            'entry_date' => '2026-12-01',
+            'kind' => 'custody',
+            'amount' => 1000,
+            'source' => 'manual',
+        ]);
+
+        $row = app(FleetReportService::class)->carRow($car, '2026-12-01', '2026-12-31');
+        $this->assertSame(0.0, $row['maintenance']);
+        $this->assertSame(800.0, $row['driver_expenses']);
+        $this->assertSame(-800.0, $row['net']);
+        $this->assertSame(200.0, app(FleetReportService::class)->driverBalance($driver->id));
+    }
+
+    public function test_open_company_policy_counts_on_the_driver_and_settled_policy_does_not(): void
+    {
+        $driver = Driver::create(['name' => 'سواق']);
+        $car = Car::create(['car_number' => '101', 'ownership' => 'company']);
+
+        DB::table('delivery_policies')->insert([
+            'car_id' => $car->id,
+            'driver_id' => $driver->id,
+            'date' => '2026-12-04',
+            'cost' => 3000,
+            'is_settled' => 0,
+            'created_at' => '2026-12-04 08:00:00',
+            'updated_at' => '2026-12-04 08:00:00',
+        ]);
+        DB::table('money_transfers')->insert([
+            'delivery_policy_id' => 1,
+            'type' => 3,
+            'value' => 1500,
+            'created_at' => '2026-12-04 08:00:00',
+            'updated_at' => '2026-12-04 08:00:00',
+        ]);
+        DB::table('agent_expenses')->insert([
+            'delivery_policy_id' => 1,
+            'value' => 400,
+            'created_at' => '2026-12-04 12:00:00',
+            'updated_at' => '2026-12-04 12:00:00',
+        ]);
+
+        $this->assertSame(1100.0, app(FleetReportService::class)->driverBalance($driver->id));
+
+        DB::table('delivery_policies')->where('id', 1)->update(['is_settled' => 1]);
+        $this->assertSame(0.0, app(FleetReportService::class)->driverBalance($driver->id));
+
+        $row = app(FleetReportService::class)->carRow($car->fresh(), '2026-12-01', '2026-12-31');
+        $this->assertSame(3000.0, $row['trip_amount']);
+        $this->assertSame(400.0, $row['driver_expenses']);
+    }
+
+    public function test_manual_container_trip_is_not_added_on_top_of_policies(): void
+    {
+        $car = Car::create(['car_number' => '101', 'ownership' => 'company']);
+        DB::table('delivery_policies')->insert([
+            'car_id' => $car->id,
+            'driver_id' => null,
+            'date' => '2026-12-04',
+            'cost' => 3000,
+            'is_settled' => 0,
+            'created_at' => '2026-12-04 08:00:00',
+            'updated_at' => '2026-12-04 08:00:00',
+        ]);
+        \App\Models\FleetTrip::create([
+            'car_id' => $car->id,
+            'trip_date' => '2026-12-04',
+            'kind' => 'container',
+            'trip_amount' => 3000,
+        ]);
+        \App\Models\FleetTrip::create([
+            'car_id' => $car->id,
+            'trip_date' => '2026-12-06',
+            'kind' => 'external_office',
+            'trip_amount' => 500,
+        ]);
+
+        $row = app(FleetReportService::class)->carRow($car, '2026-12-01', '2026-12-31');
+        $this->assertSame(3500.0, $row['trip_amount']);
     }
 }

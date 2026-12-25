@@ -10,22 +10,61 @@ use App\Models\FleetStockIssue;
 use App\Models\FleetTrip;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class FleetReportService
 {
     public function driverBalance(int $driverId, ?string $until = null): float
     {
-        $query = FleetDriverEntry::query()->where('driver_id', $driverId);
-        if ($until) {
-            $query->whereDate('entry_date', '<=', $until);
-        }
-
         $balance = 0.0;
-        foreach ($query->get(['kind', 'amount']) as $entry) {
-            $balance += $entry->signedAmount();
+        foreach ($this->driverMovements($driverId, $until) as $movement) {
+            if (! empty($movement['counts'])) {
+                $balance += $movement['signed'];
+            }
         }
 
         return round($balance, 2);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function driverMovements(int $driverId, ?string $until = null): array
+    {
+        $movements = [];
+
+        $entries = FleetDriverEntry::query()
+            ->where('driver_id', $driverId)
+            ->with('car')
+            ->when($until, fn ($q) => $q->whereDate('entry_date', '<=', $until))
+            ->orderBy('entry_date')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($entries as $entry) {
+            $date = $entry->entry_date?->format('Y-m-d') ?? (string) $entry->getRawOriginal('entry_date');
+            $movements[] = [
+                'date' => $date,
+                'sort' => $date . '-2-' . str_pad((string) $entry->id, 8, '0', STR_PAD_LEFT),
+                'kind_label' => $entry->kindLabel(),
+                'category_label' => $entry->categoryLabel(),
+                'car_label' => $entry->car?->fleetLabel() ?? '—',
+                'amount' => round((float) $entry->amount, 2),
+                'signed' => $entry->signedAmount(),
+                'notes' => $entry->notes ?: '—',
+                'counts' => true,
+                'locked' => ! $entry->isManual(),
+                'entry' => $entry,
+            ];
+        }
+
+        foreach ($this->policyMovements($driverId, $until) as $movement) {
+            $movements[] = $movement;
+        }
+
+        usort($movements, fn ($a, $b) => $a['sort'] <=> $b['sort']);
+
+        return $movements;
     }
 
     /**
@@ -60,20 +99,24 @@ class FleetReportService
      */
     public function carRow(Car $car, string $from, string $to): array
     {
-        $policies = DeliveryPolicy::query()
-            ->where('car_id', $car->id)
-            ->where(function ($q) use ($from, $to) {
-                $q->whereBetween('date', [$from, $to])
-                    ->orWhere(function ($inner) use ($from, $to) {
-                        $inner->whereNull('date')->whereBetween('created_at', [$from . ' 00:00:00', $to . ' 23:59:59']);
-                    });
-            })
-            ->with(['driver', 'money_transfer', 'car_expenses'])
-            ->orderBy('id')
-            ->get();
+        $policies = collect();
+        if ($this->policiesReady()) {
+            $policies = DeliveryPolicy::query()
+                ->where('car_id', $car->id)
+                ->where(function ($q) use ($from, $to) {
+                    $q->whereBetween('date', [$from, $to])
+                        ->orWhere(function ($inner) use ($from, $to) {
+                            $inner->whereNull('date')->whereBetween('created_at', [$from . ' 00:00:00', $to . ' 23:59:59']);
+                        });
+                })
+                ->with(['driver', 'money_transfer', 'car_expenses'])
+                ->orderBy('id')
+                ->get();
+        }
 
         $trips = FleetTrip::query()
             ->where('car_id', $car->id)
+            ->where('kind', '!=', 'container')
             ->whereBetween('trip_date', [$from, $to])
             ->with('driver')
             ->orderBy('trip_date')
@@ -117,6 +160,46 @@ class FleetReportService
         ];
     }
 
+    public function duplicatePolicyMovement(int $driverId, ?int $carId, string $date, string $kind, float $amount): bool
+    {
+        if (! $carId || ! $this->policiesReady()) {
+            return false;
+        }
+
+        $car = Car::query()->find($carId);
+        if (! $car || ! $car->isCompanyOwned()) {
+            return false;
+        }
+
+        $policies = DeliveryPolicy::query()
+            ->where('driver_id', $driverId)
+            ->where('car_id', $carId)
+            ->where(function ($q) use ($date) {
+                $q->whereDate('date', $date)
+                    ->orWhere(function ($inner) use ($date) {
+                        $inner->whereNull('date')->whereDate('created_at', $date);
+                    });
+            })
+            ->with(['money_transfer', 'car_expenses'])
+            ->get();
+
+        $amount = round($amount, 2);
+        foreach ($policies as $policy) {
+            if ($kind === 'custody' && round((float) ($policy->money_transfer?->value ?? 0), 2) === $amount) {
+                return true;
+            }
+            if ($kind === 'expense') {
+                foreach ($policy->car_expenses as $expense) {
+                    if (round((float) $expense->value, 2) === $amount) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     public function monthBounds(string $month): array
     {
         $start = Carbon::parse($month . '-01')->startOfMonth();
@@ -127,5 +210,102 @@ class FleetReportService
     public function yearBounds(int $year): array
     {
         return [sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function policyMovements(int $driverId, ?string $until): array
+    {
+        if (! $this->policiesReady()) {
+            return [];
+        }
+
+        $carIds = Car::query()->companyOwned()->pluck('id');
+        if ($carIds->isEmpty()) {
+            return [];
+        }
+
+        $policies = DeliveryPolicy::query()
+            ->where('driver_id', $driverId)
+            ->whereIn('car_id', $carIds)
+            ->with(['car', 'money_transfer', 'car_expenses'])
+            ->orderBy('id')
+            ->get();
+
+        $movements = [];
+        foreach ($policies as $policy) {
+            $date = $this->policyDate($policy);
+            if ($until && $date > $until) {
+                continue;
+            }
+            $settled = (int) ($policy->is_settled ?? 0) === 1;
+            $carLabel = $policy->car?->fleetLabel() ?? '—';
+            $custody = round((float) ($policy->money_transfer?->value ?? 0), 2);
+            if ($custody > 0) {
+                $movements[] = [
+                    'date' => $date,
+                    'sort' => $date . '-1-' . str_pad((string) $policy->id, 8, '0', STR_PAD_LEFT) . '-1',
+                    'kind_label' => 'عهدة بوليصة',
+                    'category_label' => '—',
+                    'car_label' => $carLabel,
+                    'amount' => $custody,
+                    'signed' => $custody,
+                    'notes' => 'بوليصة ' . $policy->id . ($settled ? ' — متسوّاة' : ''),
+                    'counts' => ! $settled,
+                    'locked' => true,
+                    'entry' => null,
+                ];
+            }
+
+            foreach ($policy->car_expenses as $expense) {
+                $expenseDate = $expense->getRawOriginal('created_at')
+                    ? substr((string) $expense->getRawOriginal('created_at'), 0, 10)
+                    : $date;
+                if ($until && $expenseDate > $until) {
+                    continue;
+                }
+                $value = round((float) $expense->value, 2);
+                if ($value <= 0) {
+                    continue;
+                }
+                $movements[] = [
+                    'date' => $expenseDate,
+                    'sort' => $expenseDate . '-1-' . str_pad((string) $expense->id, 8, '0', STR_PAD_LEFT) . '-2',
+                    'kind_label' => 'مصروف بوليصة',
+                    'category_label' => 'تشغيل',
+                    'car_label' => $carLabel,
+                    'amount' => $value,
+                    'signed' => -$value,
+                    'notes' => 'بوليصة ' . $policy->id . ($settled ? ' — متسوّاة' : ''),
+                    'counts' => ! $settled,
+                    'locked' => true,
+                    'entry' => null,
+                ];
+            }
+        }
+
+        return $movements;
+    }
+
+    private function policyDate(DeliveryPolicy $policy): string
+    {
+        $date = $policy->getRawOriginal('date');
+        if ($date) {
+            return substr((string) $date, 0, 10);
+        }
+
+        $created = $policy->getRawOriginal('created_at');
+
+        return $created ? substr((string) $created, 0, 10) : now()->toDateString();
+    }
+
+    private function policiesReady(): bool
+    {
+        return Schema::hasTable('delivery_policies')
+            && Schema::hasTable('money_transfers')
+            && Schema::hasTable('agent_expenses')
+            && Schema::hasColumn('delivery_policies', 'driver_id')
+            && Schema::hasColumn('delivery_policies', 'car_id');
     }
 }

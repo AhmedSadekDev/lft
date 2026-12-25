@@ -175,6 +175,13 @@
                                 </td>
                                 <td class="text-center align-middle">
                                     <div class="d-flex justify-content-center gap-2">
+                                        @if (\App\Support\FleetSchema::ready() && $car->isCompanyOwned() && has_app_permission('fleet.index'))
+                                            <a href="{{ route('fleet.car', $car->id) }}"
+                                                class="btn btn-icon btn-light btn-hover-success btn-sm"
+                                                title="أصول العربية">
+                                                <i class="fas fa-tools text-success"></i>
+                                            </a>
+                                        @endif
                                         @if (auth()->user()->hasPermissionTo('accounts.index'))
                                             <a href="{{ route('accounts.car.statement', $car->id) }}"
                                                 class="btn btn-icon btn-light btn-hover-info btn-sm"

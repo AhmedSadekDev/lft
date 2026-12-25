@@ -515,14 +515,23 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::get('fleet/garage', [FleetController::class, 'garage'])->name('fleet.garage');
     Route::post('fleet/garage/purchase', [FleetController::class, 'purchase'])->name('fleet.garage.purchase');
     Route::post('fleet/garage/issue', [FleetController::class, 'issue'])->name('fleet.garage.issue');
+    Route::delete('fleet/garage/issues/{issue}', [FleetController::class, 'destroyIssue'])->name('fleet.garage.issues.destroy');
+    Route::delete('fleet/garage/batches/{batch}', [FleetController::class, 'destroyBatch'])->name('fleet.garage.batches.destroy');
+    Route::post('fleet/cars/mark-company', [FleetController::class, 'markCompanyCars'])->name('fleet.cars.mark-company');
     Route::get('fleet/drivers', [FleetController::class, 'drivers'])->name('fleet.drivers');
     Route::get('fleet/drivers/{driver}', [FleetController::class, 'driver'])->name('fleet.driver');
     Route::post('fleet/drivers/{driver}/entries', [FleetController::class, 'storeDriverEntry'])->name('fleet.driver.entries.store');
+    Route::put('fleet/driver-entries/{entry}', [FleetController::class, 'updateDriverEntry'])->name('fleet.driver.entries.update');
+    Route::delete('fleet/driver-entries/{entry}', [FleetController::class, 'destroyDriverEntry'])->name('fleet.driver.entries.destroy');
     Route::get('fleet/report', [FleetController::class, 'report'])->name('fleet.report');
     Route::get('fleet/report/excel', [FleetController::class, 'reportExcel'])->name('fleet.report.excel');
     Route::get('fleet/cars/{car}', [FleetController::class, 'car'])->name('fleet.car');
     Route::post('fleet/cars/{car}/trips', [FleetController::class, 'storeTrip'])->name('fleet.trips.store');
+    Route::put('fleet/trips/{trip}', [FleetController::class, 'updateTrip'])->name('fleet.trips.update');
+    Route::delete('fleet/trips/{trip}', [FleetController::class, 'destroyTrip'])->name('fleet.trips.destroy');
     Route::post('fleet/cars/{car}/maintenance', [FleetController::class, 'storeMaintenance'])->name('fleet.maintenance.store');
+    Route::put('fleet/maintenance/{maintenance}', [FleetController::class, 'updateMaintenance'])->name('fleet.maintenance.update');
+    Route::delete('fleet/maintenance/{maintenance}', [FleetController::class, 'destroyMaintenance'])->name('fleet.maintenance.destroy');
     // ----------------- cars -----------------
 
     // ----------------- FCM Notifications -----------------

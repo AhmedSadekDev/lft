@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS `fleet_maintenances` (
     `title` VARCHAR(191) NOT NULL,
     `cost` DECIMAL(14,2) NOT NULL DEFAULT 0,
     `paid_from_custody` TINYINT(1) NOT NULL DEFAULT 0,
+    `driver_id` BIGINT UNSIGNED NULL,
+    `driver_entry_id` BIGINT UNSIGNED NULL,
     `notes` TEXT NULL,
     `created_by` BIGINT UNSIGNED NULL,
     `created_at` TIMESTAMP NULL DEFAULT NULL,
@@ -114,6 +116,8 @@ CREATE TABLE IF NOT EXISTS `fleet_driver_entries` (
     `driver_id` BIGINT UNSIGNED NOT NULL,
     `car_id` BIGINT UNSIGNED NULL,
     `fleet_trip_id` BIGINT UNSIGNED NULL,
+    `fleet_maintenance_id` BIGINT UNSIGNED NULL,
+    `source` VARCHAR(20) NOT NULL DEFAULT 'manual',
     `entry_date` DATE NOT NULL,
     `kind` VARCHAR(20) NOT NULL,
     `category` VARCHAR(50) NULL,
@@ -167,3 +171,44 @@ WHERE p.name IN ('fleet.index', 'fleet.manage')
       FROM `role_has_permissions` rp
       WHERE rp.permission_id = p.id AND rp.role_id = r.id
   );
+
+-- Columns added after the first fleet tables. Safe to re-run.
+SET @exists := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @db AND TABLE_NAME = 'fleet_maintenances' AND COLUMN_NAME = 'driver_id'
+);
+SET @sql := IF(@exists = 0,
+    'ALTER TABLE `fleet_maintenances` ADD COLUMN `driver_id` BIGINT UNSIGNED NULL AFTER `paid_from_custody`',
+    'SELECT ''skip fleet_maintenances.driver_id'' AS info'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @exists := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @db AND TABLE_NAME = 'fleet_maintenances' AND COLUMN_NAME = 'driver_entry_id'
+);
+SET @sql := IF(@exists = 0,
+    'ALTER TABLE `fleet_maintenances` ADD COLUMN `driver_entry_id` BIGINT UNSIGNED NULL AFTER `driver_id`',
+    'SELECT ''skip fleet_maintenances.driver_entry_id'' AS info'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @exists := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @db AND TABLE_NAME = 'fleet_driver_entries' AND COLUMN_NAME = 'fleet_maintenance_id'
+);
+SET @sql := IF(@exists = 0,
+    'ALTER TABLE `fleet_driver_entries` ADD COLUMN `fleet_maintenance_id` BIGINT UNSIGNED NULL AFTER `fleet_trip_id`',
+    'SELECT ''skip fleet_driver_entries.fleet_maintenance_id'' AS info'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @exists := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @db AND TABLE_NAME = 'fleet_driver_entries' AND COLUMN_NAME = 'source'
+);
+SET @sql := IF(@exists = 0,
+    'ALTER TABLE `fleet_driver_entries` ADD COLUMN `source` VARCHAR(20) NOT NULL DEFAULT ''manual'' AFTER `fleet_maintenance_id`',
+    'SELECT ''skip fleet_driver_entries.source'' AS info'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

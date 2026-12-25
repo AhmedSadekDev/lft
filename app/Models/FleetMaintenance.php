@@ -19,4 +19,14 @@ class FleetMaintenance extends Model
     {
         return $this->belongsTo(Car::class);
     }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(Driver::class);
+    }
+
+    public function driverEntry(): BelongsTo
+    {
+        return $this->belongsTo(FleetDriverEntry::class, 'driver_entry_id');
+    }
 }

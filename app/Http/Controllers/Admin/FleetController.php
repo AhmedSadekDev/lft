@@ -15,6 +15,8 @@ use App\Services\FleetReportService;
 use App\Services\FleetStockService;
 use App\Support\FleetSchema;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class FleetController extends Controller
@@ -32,6 +34,8 @@ class FleetController extends Controller
             return $next($request);
         })->only([
             'purchase', 'issue', 'storeMaintenance', 'storeTrip', 'storeDriverEntry',
+            'markCompanyCars', 'updateTrip', 'destroyTrip', 'updateMaintenance', 'destroyMaintenance',
+            'updateDriverEntry', 'destroyDriverEntry', 'destroyIssue', 'destroyBatch',
         ]);
     }
 
@@ -42,11 +46,27 @@ class FleetController extends Controller
         }
 
         $cars = Car::query()->companyOwned()->orderBy('car_number')->get();
+        $unmarked = Car::query()->where(function ($q) {
+            $q->whereNull('ownership')->orWhere('ownership', '!=', Car::OWNERSHIP_COMPANY);
+        })->orderBy('car_number')->get();
         $month = now()->format('Y-m');
         [$from, $to] = $reports->monthBounds($month);
         $report = $reports->carPeriod(null, $from, $to);
 
-        return view('admin.fleet.index', compact('cars', 'report', 'month'));
+        return view('admin.fleet.index', compact('cars', 'unmarked', 'report', 'month'));
+    }
+
+    public function markCompanyCars(Request $request)
+    {
+        $this->ensureReady();
+        $data = $request->validate([
+            'car_ids' => 'required|array|min:1',
+            'car_ids.*' => 'integer|exists:cars,id',
+        ]);
+
+        Car::query()->whereIn('id', $data['car_ids'])->update(['ownership' => Car::OWNERSHIP_COMPANY]);
+
+        return back()->with('success', 'تم تعليم السيارات كسيارات شركة');
     }
 
     public function car(Car $car, FleetReportService $reports)
@@ -60,10 +80,10 @@ class FleetController extends Controller
         [$from, $to] = $reports->monthBounds($month);
         $row = $reports->carRow($car, $from, $to);
         $drivers = Driver::query()->orderBy('name')->get(['id', 'name']);
-        $maintenances = FleetMaintenance::query()->where('car_id', $car->id)->orderByDesc('maintained_at')->orderByDesc('id')->limit(50)->get();
-        $issues = FleetStockIssue::query()->where('car_id', $car->id)->orderByDesc('issued_at')->orderByDesc('id')->limit(50)->get();
-        $trips = FleetTrip::query()->where('car_id', $car->id)->with('driver')->orderByDesc('trip_date')->orderByDesc('id')->limit(50)->get();
-        $entries = FleetDriverEntry::query()->where('car_id', $car->id)->with('driver')->orderByDesc('entry_date')->orderByDesc('id')->limit(50)->get();
+        $maintenances = FleetMaintenance::query()->where('car_id', $car->id)->with('driver')->whereBetween('maintained_at', [$from, $to])->orderByDesc('maintained_at')->orderByDesc('id')->get();
+        $issues = FleetStockIssue::query()->where('car_id', $car->id)->whereBetween('issued_at', [$from, $to])->orderByDesc('issued_at')->orderByDesc('id')->get();
+        $trips = FleetTrip::query()->where('car_id', $car->id)->with(['driver', 'entries'])->whereBetween('trip_date', [$from, $to])->orderByDesc('trip_date')->orderByDesc('id')->get();
+        $entries = FleetDriverEntry::query()->where('car_id', $car->id)->with('driver')->whereBetween('entry_date', [$from, $to])->orderByDesc('entry_date')->orderByDesc('id')->get();
 
         return view('admin.fleet.car', compact('car', 'row', 'month', 'drivers', 'maintenances', 'issues', 'trips', 'entries'));
     }
@@ -75,7 +95,7 @@ class FleetController extends Controller
         }
 
         $batches = FleetStockBatch::query()->orderBy('part_name')->orderBy('purchased_at')->orderBy('id')->get();
-        $onHand = $batches->groupBy('part_name')->map(function ($rows, $name) {
+        $onHand = $batches->groupBy(fn ($batch) => FleetStockService::canonicalPartName((string) $batch->part_name))->map(function ($rows, $name) {
             return [
                 'part_name' => $name,
                 'remaining_qty' => round((float) $rows->sum('remaining_qty'), 3),
@@ -83,7 +103,7 @@ class FleetController extends Controller
             ];
         })->values();
         $cars = Car::query()->companyOwned()->orderBy('car_number')->get();
-        $issues = FleetStockIssue::query()->with('car')->orderByDesc('issued_at')->orderByDesc('id')->limit(40)->get();
+        $issues = FleetStockIssue::query()->with('car')->orderByDesc('issued_at')->orderByDesc('id')->limit(80)->get();
         $garageValue = $stock->garageValue();
 
         return view('admin.fleet.garage', compact('batches', 'onHand', 'cars', 'issues', 'garageValue'));
@@ -120,79 +140,145 @@ class FleetController extends Controller
         return back()->with('success', 'تم صرف القطعة على العربية ونقل تكلفتها من الجراج');
     }
 
+    public function destroyIssue(FleetStockIssue $issue, FleetStockService $stock)
+    {
+        $this->ensureReady();
+        $stock->reverseIssue($issue);
+
+        return back()->with('success', 'اترجع الصرف للمخزن');
+    }
+
+    public function destroyBatch(FleetStockBatch $batch, FleetStockService $stock)
+    {
+        $this->ensureReady();
+        $stock->deleteUnusedBatch($batch);
+
+        return back()->with('success', 'اتشالت دفعة الشراء من المخزن');
+    }
+
     public function storeMaintenance(Request $request, Car $car)
     {
         $this->ensureReady();
         abort_unless($car->isCompanyOwned(), 404);
-        $data = $request->validate([
-            'maintained_at' => 'required|date',
-            'odometer' => 'nullable|integer|min:0',
-            'title' => 'required|string|max:191',
-            'cost' => 'required|numeric|min:0',
-            'paid_from_custody' => 'nullable|boolean',
-            'notes' => 'nullable|string|max:1000',
-        ]);
+        $data = $this->validatedMaintenance($request);
 
-        FleetMaintenance::create([
-            'car_id' => $car->id,
-            'maintained_at' => $data['maintained_at'],
-            'odometer' => $data['odometer'] ?? null,
-            'title' => $data['title'],
-            'cost' => $data['cost'],
-            'paid_from_custody' => $request->boolean('paid_from_custody'),
-            'notes' => $data['notes'] ?? null,
-            'created_by' => auth()->id(),
-        ]);
-        $this->rememberOdometer($car, $data['odometer'] ?? null);
+        DB::transaction(function () use ($car, $data, $request) {
+            $maintenance = FleetMaintenance::create([
+                'car_id' => $car->id,
+                'driver_id' => $data['driver_id'] ?? null,
+                'maintained_at' => $data['maintained_at'],
+                'odometer' => $data['odometer'] ?? null,
+                'title' => $data['title'],
+                'cost' => $data['cost'],
+                'paid_from_custody' => $request->boolean('paid_from_custody'),
+                'notes' => $data['notes'] ?? null,
+                'created_by' => auth()->id(),
+            ]);
+            $this->syncMaintenanceCustody($maintenance);
+            $car->rememberOdometer($data['odometer'] ?? null);
+        });
 
         return back()->with('success', 'تم تسجيل الصيانة');
+    }
+
+    public function updateMaintenance(Request $request, FleetMaintenance $maintenance)
+    {
+        $this->ensureReady();
+        $car = Car::query()->findOrFail($maintenance->car_id);
+        abort_unless($car->isCompanyOwned(), 404);
+        $data = $this->validatedMaintenance($request);
+
+        DB::transaction(function () use ($maintenance, $car, $data, $request) {
+            $maintenance->fill([
+                'driver_id' => $data['driver_id'] ?? null,
+                'maintained_at' => $data['maintained_at'],
+                'odometer' => $data['odometer'] ?? null,
+                'title' => $data['title'],
+                'cost' => $data['cost'],
+                'paid_from_custody' => $request->boolean('paid_from_custody'),
+                'notes' => $data['notes'] ?? null,
+            ])->save();
+            $this->syncMaintenanceCustody($maintenance->fresh());
+            $car->rememberOdometer($data['odometer'] ?? null);
+        });
+
+        return back()->with('success', 'تم تعديل الصيانة');
+    }
+
+    public function destroyMaintenance(FleetMaintenance $maintenance)
+    {
+        $this->ensureReady();
+        DB::transaction(function () use ($maintenance) {
+            if ($maintenance->driver_entry_id) {
+                FleetDriverEntry::query()->where('id', $maintenance->driver_entry_id)->delete();
+            }
+            FleetDriverEntry::query()->where('fleet_maintenance_id', $maintenance->id)->delete();
+            $maintenance->delete();
+        });
+
+        return back()->with('success', 'اتشالت الصيانة');
     }
 
     public function storeTrip(Request $request, Car $car)
     {
         $this->ensureReady();
         abort_unless($car->isCompanyOwned(), 404);
-        $data = $request->validate([
-            'driver_id' => 'nullable|exists:drivers,id',
-            'trip_date' => 'required|date',
-            'odometer' => 'nullable|integer|min:0',
-            'kind' => 'required|in:external_office,reefer,container,other',
-            'destination' => 'nullable|string|max:191',
-            'counterparty' => 'nullable|string|max:191',
-            'trip_amount' => 'required|numeric|min:0',
-            'custody_amount' => 'nullable|numeric|min:0',
-            'notes' => 'nullable|string|max:1000',
-        ]);
+        $data = $this->validatedTrip($request);
 
-        $trip = FleetTrip::create([
-            'car_id' => $car->id,
-            'driver_id' => $data['driver_id'] ?? null,
-            'trip_date' => $data['trip_date'],
-            'odometer' => $data['odometer'] ?? null,
-            'kind' => $data['kind'],
-            'destination' => $data['destination'] ?? null,
-            'counterparty' => $data['counterparty'] ?? null,
-            'trip_amount' => $data['trip_amount'],
-            'notes' => $data['notes'] ?? null,
-            'created_by' => auth()->id(),
-        ]);
-
-        if (! empty($data['driver_id']) && (float) ($data['custody_amount'] ?? 0) > 0) {
-            FleetDriverEntry::create([
-                'driver_id' => $data['driver_id'],
+        DB::transaction(function () use ($car, $data) {
+            $trip = FleetTrip::create([
                 'car_id' => $car->id,
-                'fleet_trip_id' => $trip->id,
-                'entry_date' => $data['trip_date'],
-                'kind' => 'custody',
-                'amount' => $data['custody_amount'],
-                'notes' => 'عهدة النقلة',
+                'driver_id' => $data['driver_id'] ?? null,
+                'trip_date' => $data['trip_date'],
+                'odometer' => $data['odometer'] ?? null,
+                'kind' => $data['kind'],
+                'destination' => $data['destination'] ?? null,
+                'counterparty' => $data['counterparty'] ?? null,
+                'trip_amount' => $data['trip_amount'],
+                'notes' => $data['notes'] ?? null,
                 'created_by' => auth()->id(),
             ]);
-        }
-
-        $this->rememberOdometer($car, $data['odometer'] ?? null);
+            $this->syncTripCustody($trip, $data['custody_amount'] ?? null);
+            $car->rememberOdometer($data['odometer'] ?? null);
+        });
 
         return back()->with('success', 'تم تسجيل النقلة');
+    }
+
+    public function updateTrip(Request $request, FleetTrip $trip)
+    {
+        $this->ensureReady();
+        $car = Car::query()->findOrFail($trip->car_id);
+        abort_unless($car->isCompanyOwned(), 404);
+        $data = $this->validatedTrip($request);
+
+        DB::transaction(function () use ($trip, $car, $data) {
+            $trip->fill([
+                'driver_id' => $data['driver_id'] ?? null,
+                'trip_date' => $data['trip_date'],
+                'odometer' => $data['odometer'] ?? null,
+                'kind' => $data['kind'],
+                'destination' => $data['destination'] ?? null,
+                'counterparty' => $data['counterparty'] ?? null,
+                'trip_amount' => $data['trip_amount'],
+                'notes' => $data['notes'] ?? null,
+            ])->save();
+            $this->syncTripCustody($trip->fresh(), $data['custody_amount'] ?? null);
+            $car->rememberOdometer($data['odometer'] ?? null);
+        });
+
+        return back()->with('success', 'تم تعديل النقلة');
+    }
+
+    public function destroyTrip(FleetTrip $trip)
+    {
+        $this->ensureReady();
+        DB::transaction(function () use ($trip) {
+            FleetDriverEntry::query()->where('fleet_trip_id', $trip->id)->delete();
+            $trip->delete();
+        });
+
+        return back()->with('success', 'اتشالت النقلة');
     }
 
     public function drivers(FleetReportService $reports)
@@ -213,57 +299,67 @@ class FleetController extends Controller
             return $redirect;
         }
 
-        $entries = FleetDriverEntry::query()
-            ->where('driver_id', $driver->id)
-            ->with(['car', 'trip'])
-            ->orderBy('entry_date')
-            ->orderBy('id')
-            ->get();
         $running = 0.0;
-        $rows = $entries->map(function (FleetDriverEntry $entry) use (&$running) {
+        $rows = collect($reports->driverMovements($driver->id))->map(function (array $movement) use (&$running) {
             $before = $running;
-            $running = round($running + $entry->signedAmount(), 2);
+            if (! empty($movement['counts'])) {
+                $running = round($running + $movement['signed'], 2);
+            }
 
-            return ['entry' => $entry, 'before' => $before, 'after' => $running];
+            return $movement + ['before' => $before, 'after' => $running];
         });
         $cars = Car::query()->companyOwned()->orderBy('car_number')->get();
-        $trips = FleetTrip::query()->with('car')->orderByDesc('trip_date')->limit(100)->get();
         $balance = $reports->driverBalance($driver->id);
 
-        return view('admin.fleet.driver', compact('driver', 'rows', 'cars', 'trips', 'balance'));
+        return view('admin.fleet.driver', compact('driver', 'rows', 'cars', 'balance'));
     }
 
-    public function storeDriverEntry(Request $request, Driver $driver)
+    public function storeDriverEntry(Request $request, Driver $driver, FleetReportService $reports)
     {
         $this->ensureReady();
-        $data = $request->validate([
-            'car_id' => 'nullable|exists:cars,id',
-            'fleet_trip_id' => 'nullable|exists:fleet_trips,id',
-            'entry_date' => 'required|date',
-            'kind' => 'required|in:custody,expense,return',
-            'category' => 'nullable|in:oil,fuel,tire,personal,maintenance,other',
-            'amount' => 'required|numeric|gt:0',
-            'notes' => 'nullable|string|max:1000',
-        ]);
-
-        if (! empty($data['car_id'])) {
-            $car = Car::query()->findOrFail($data['car_id']);
-            abort_unless($car->isCompanyOwned(), 422, 'حساب السواق في الأسطول على سيارات الشركة');
-        }
+        $data = $this->validatedDriverEntry($request, $driver, $reports);
 
         FleetDriverEntry::create([
             'driver_id' => $driver->id,
             'car_id' => $data['car_id'] ?? null,
-            'fleet_trip_id' => $data['fleet_trip_id'] ?? null,
             'entry_date' => $data['entry_date'],
             'kind' => $data['kind'],
             'category' => $data['kind'] === 'expense' ? ($data['category'] ?? 'other') : null,
             'amount' => $data['amount'],
             'notes' => $data['notes'] ?? null,
+            'source' => 'manual',
             'created_by' => auth()->id(),
         ]);
 
         return back()->with('success', 'تم تسجيل حركة السواق');
+    }
+
+    public function updateDriverEntry(Request $request, FleetDriverEntry $entry, FleetReportService $reports)
+    {
+        $this->ensureReady();
+        abort_unless($entry->isManual(), 422, 'الحركة دي مربوطة بنقلة أو صيانة، عدّلها من مكانها');
+        $driver = Driver::query()->findOrFail($entry->driver_id);
+        $data = $this->validatedDriverEntry($request, $driver, $reports);
+
+        $entry->fill([
+            'car_id' => $data['car_id'] ?? null,
+            'entry_date' => $data['entry_date'],
+            'kind' => $data['kind'],
+            'category' => $data['kind'] === 'expense' ? ($data['category'] ?? 'other') : null,
+            'amount' => $data['amount'],
+            'notes' => $data['notes'] ?? null,
+        ])->save();
+
+        return back()->with('success', 'تم تعديل حركة السواق');
+    }
+
+    public function destroyDriverEntry(FleetDriverEntry $entry)
+    {
+        $this->ensureReady();
+        abort_unless($entry->isManual(), 422, 'الحركة دي مربوطة بنقلة أو صيانة، امسحها من مكانها');
+        $entry->delete();
+
+        return back()->with('success', 'اتشالت حركة السواق');
     }
 
     public function report(Request $request, FleetReportService $reports)
@@ -288,6 +384,150 @@ class FleetController extends Controller
         return Excel::download(new FleetPeriodExport($report), 'fleet-' . $from . '-' . $to . '.xlsx');
     }
 
+    private function validatedMaintenance(Request $request): array
+    {
+        $data = $request->validate([
+            'maintained_at' => 'required|date',
+            'odometer' => 'nullable|integer|min:0',
+            'title' => 'required|string|max:191',
+            'cost' => 'required|numeric|min:0',
+            'paid_from_custody' => 'nullable|boolean',
+            'driver_id' => 'nullable|exists:drivers,id',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        if ($request->boolean('paid_from_custody') && empty($data['driver_id'])) {
+            throw ValidationException::withMessages(['driver_id' => 'الصيانة المدفوعة من العهدة لازم يتحدد لها السواق']);
+        }
+        if ($request->boolean('paid_from_custody') && (float) $data['cost'] <= 0) {
+            throw ValidationException::withMessages(['cost' => 'تكلفة الصيانة من العهدة لازم تكون أكبر من صفر']);
+        }
+
+        return $data;
+    }
+
+    private function validatedTrip(Request $request): array
+    {
+        return $request->validate([
+            'driver_id' => 'nullable|exists:drivers,id',
+            'trip_date' => 'required|date',
+            'odometer' => 'nullable|integer|min:0',
+            'kind' => 'required|in:external_office,reefer,other',
+            'destination' => 'nullable|string|max:191',
+            'counterparty' => 'nullable|string|max:191',
+            'trip_amount' => 'required|numeric|min:0',
+            'custody_amount' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+    }
+
+    private function validatedDriverEntry(Request $request, Driver $driver, FleetReportService $reports): array
+    {
+        $data = $request->validate([
+            'car_id' => 'nullable|exists:cars,id',
+            'entry_date' => 'required|date',
+            'kind' => 'required|in:custody,expense,return',
+            'category' => 'nullable|in:oil,fuel,tire,personal,maintenance,other',
+            'amount' => 'required|numeric|gt:0',
+            'notes' => 'nullable|string|max:1000',
+        ]);
+
+        if ($data['kind'] === 'expense' && empty($data['car_id'])) {
+            throw ValidationException::withMessages(['car_id' => 'المصروف لازم يتسجل على عربية']);
+        }
+        if ($data['kind'] === 'expense' && empty($data['category'])) {
+            throw ValidationException::withMessages(['category' => 'اختار بند المصروف']);
+        }
+
+        if (! empty($data['car_id'])) {
+            $car = Car::query()->findOrFail($data['car_id']);
+            abort_unless($car->isCompanyOwned(), 422, 'حساب السواق في الأسطول على سيارات الشركة');
+        }
+
+        if ($reports->duplicatePolicyMovement(
+            $driver->id,
+            isset($data['car_id']) ? (int) $data['car_id'] : null,
+            $data['entry_date'],
+            $data['kind'],
+            (float) $data['amount']
+        )) {
+            throw ValidationException::withMessages([
+                'amount' => 'المبلغ ده متسجل بالفعل على بوليصة نفس السواق والعربية في نفس اليوم',
+            ]);
+        }
+
+        return $data;
+    }
+
+    private function syncMaintenanceCustody(FleetMaintenance $maintenance): void
+    {
+        $entry = $maintenance->driver_entry_id
+            ? FleetDriverEntry::query()->find($maintenance->driver_entry_id)
+            : FleetDriverEntry::query()->where('fleet_maintenance_id', $maintenance->id)->first();
+
+        if (! $maintenance->paid_from_custody) {
+            if ($entry) {
+                $entry->delete();
+            }
+            $maintenance->driver_entry_id = null;
+            $maintenance->save();
+
+            return;
+        }
+
+        $payload = [
+            'driver_id' => $maintenance->driver_id,
+            'car_id' => $maintenance->car_id,
+            'fleet_maintenance_id' => $maintenance->id,
+            'entry_date' => $maintenance->maintained_at,
+            'kind' => 'expense',
+            'category' => 'maintenance',
+            'amount' => $maintenance->cost,
+            'notes' => 'صيانة من العهدة: ' . $maintenance->title,
+            'source' => 'maintenance',
+            'created_by' => $maintenance->created_by,
+        ];
+
+        if ($entry) {
+            $entry->fill($payload)->save();
+        } else {
+            $entry = FleetDriverEntry::create($payload);
+        }
+
+        $maintenance->driver_entry_id = $entry->id;
+        $maintenance->save();
+    }
+
+    private function syncTripCustody(FleetTrip $trip, $custodyAmount): void
+    {
+        $entry = FleetDriverEntry::query()->where('fleet_trip_id', $trip->id)->where('kind', 'custody')->first();
+        $amount = round((float) ($custodyAmount ?? 0), 2);
+
+        if ($amount <= 0 || empty($trip->driver_id)) {
+            $entry?->delete();
+
+            return;
+        }
+
+        $payload = [
+            'driver_id' => $trip->driver_id,
+            'car_id' => $trip->car_id,
+            'fleet_trip_id' => $trip->id,
+            'entry_date' => $trip->trip_date,
+            'kind' => 'custody',
+            'amount' => $amount,
+            'notes' => 'عهدة النقلة',
+            'source' => 'trip',
+            'created_by' => $trip->created_by,
+        ];
+
+        if ($entry) {
+            $entry->fill($payload)->save();
+        } else {
+            FleetDriverEntry::create($payload);
+        }
+    }
+
     private function reportPeriod(Request $request, FleetReportService $reports): array
     {
         $carId = $request->filled('car_id') ? (int) $request->car_id : null;
@@ -302,15 +542,6 @@ class FleetController extends Controller
         [$from, $to] = $reports->monthBounds($month);
 
         return [$from, $to, 'شهر ' . $month, $carId];
-    }
-
-    private function rememberOdometer(Car $car, $odometer): void
-    {
-        if ($odometer === null || $odometer === '') {
-            return;
-        }
-        $car->odometer = (int) $odometer;
-        $car->save();
     }
 
     private function missingSchema()
