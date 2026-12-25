@@ -4,6 +4,7 @@ use App\Http\Controllers\SetPasswordController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\CarController;
+use App\Http\Controllers\Admin\FleetController;
 use App\Http\Controllers\Admin\BankController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\YardController;
@@ -510,6 +511,18 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
 
     // ----------------- cars -----------------
     Route::resource('cars', CarController::class);
+    Route::get('fleet', [FleetController::class, 'index'])->name('fleet.index');
+    Route::get('fleet/garage', [FleetController::class, 'garage'])->name('fleet.garage');
+    Route::post('fleet/garage/purchase', [FleetController::class, 'purchase'])->name('fleet.garage.purchase');
+    Route::post('fleet/garage/issue', [FleetController::class, 'issue'])->name('fleet.garage.issue');
+    Route::get('fleet/drivers', [FleetController::class, 'drivers'])->name('fleet.drivers');
+    Route::get('fleet/drivers/{driver}', [FleetController::class, 'driver'])->name('fleet.driver');
+    Route::post('fleet/drivers/{driver}/entries', [FleetController::class, 'storeDriverEntry'])->name('fleet.driver.entries.store');
+    Route::get('fleet/report', [FleetController::class, 'report'])->name('fleet.report');
+    Route::get('fleet/report/excel', [FleetController::class, 'reportExcel'])->name('fleet.report.excel');
+    Route::get('fleet/cars/{car}', [FleetController::class, 'car'])->name('fleet.car');
+    Route::post('fleet/cars/{car}/trips', [FleetController::class, 'storeTrip'])->name('fleet.trips.store');
+    Route::post('fleet/cars/{car}/maintenance', [FleetController::class, 'storeMaintenance'])->name('fleet.maintenance.store');
     // ----------------- cars -----------------
 
     // ----------------- FCM Notifications -----------------

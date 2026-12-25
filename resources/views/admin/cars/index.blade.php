@@ -90,6 +90,9 @@
                         <tr class="text-center">
                             <th scope="col" style="width: 80px;">#</th>
                             <th scope="col">{{ __('admin.car_number') }}</th>
+                            @if(\App\Support\FleetSchema::carsReady())
+                                <th scope="col">النوع</th>
+                            @endif
                             <th scope="col">
                                 <a href="{{ $lastTripSortUrl }}" class="text-dark text-hover-primary font-weight-bold">
                                     تاريخ آخر نقلة
@@ -123,6 +126,18 @@
                                         </span>
                                     @endif
                                 </td>
+                                @if(\App\Support\FleetSchema::carsReady())
+                                    <td class="text-center align-middle">
+                                        @if($car->isCompanyOwned())
+                                            <span class="badge badge-success">سيارة شركة</span>
+                                            @if($car->fleet_name)
+                                                <div class="text-muted small">{{ $car->fleet_name }}</div>
+                                            @endif
+                                        @else
+                                            <span class="badge badge-secondary">سيارة غريبة</span>
+                                        @endif
+                                    </td>
+                                @endif
                                 <td class="text-center align-middle">
                                     @php
                                         $lastPolicy = $car->deliveryPolicies
@@ -186,7 +201,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center py-5">
+                                <td colspan="{{ \App\Support\FleetSchema::carsReady() ? 8 : 7 }}" class="text-center py-5">
                                     <div class="text-muted">
                                         <i class="fas fa-car fa-3x mb-3"></i>
                                         <p class="font-weight-bold">لا توجد سيارات</p>

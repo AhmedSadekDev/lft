@@ -17,6 +17,22 @@
                         @enderror
                     </div>
                 </div>
+                @if(\App\Support\FleetSchema::carsReady())
+                    @php $fleetCar = $car ?? null; @endphp
+                    <div class="col-md-6 col-sm-12">
+                        <div class="form-group">
+                            {!! Form::label('fleet_name', 'اسم العربية في الأسطول') !!}
+                            {!! Form::text('fleet_name', old('fleet_name', $fleetCar->fleet_name ?? null), ['class' => 'form-control', 'placeholder' => 'اختياري']) !!}
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-sm-12">
+                        <div class="form-group">
+                            {!! Form::label('ownership', 'نوع السيارة') !!}
+                            {!! Form::select('ownership', ['external' => 'سيارة غريبة', 'company' => 'سيارة شركة'], old('ownership', $fleetCar->ownership ?? 'external'), ['class' => 'form-control']) !!}
+                            <small class="text-muted">سيارة الشركة فقط تدخل متابعة الأصول والصيانة وحساب السواق.</small>
+                        </div>
+                    </div>
+                @endif
                 <!-- For loop this div -->
 
 

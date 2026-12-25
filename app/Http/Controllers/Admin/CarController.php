@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Car\StoreRequest;
 use App\Http\Requests\Admin\Car\UpdateRequest;
 use App\Models\Car;
+use App\Support\FleetSchema;
 use Illuminate\Http\Request;
 
 class CarController extends Controller
@@ -73,7 +74,7 @@ class CarController extends Controller
      */
     public function store(StoreRequest $request)
     {
-        $car = Car::create($request->validated());
+        $car = Car::create($this->carPayload($request->validated()));
 
         return redirect()->route('cars.index')
             ->with('success', __('alerts.added_successfully'));
@@ -94,7 +95,7 @@ class CarController extends Controller
 
     public function update(UpdateRequest $request, Car $car)
     {
-        $car->update($request->validated());
+        $car->update($this->carPayload($request->validated()));
         return redirect()->route('cars.index')
             ->with('success', __('alerts.updated_successfully'));
     }
@@ -104,6 +105,22 @@ class CarController extends Controller
     {
         $car->delete();
         return response()->json(['staus' => true, 'msg' => __('alerts.deleted_successfully')], 200);
+    }
+
+    private function carPayload(array $data): array
+    {
+        if (! FleetSchema::carsReady()) {
+            unset($data['ownership'], $data['fleet_name']);
+
+            return $data;
+        }
+
+        $data['ownership'] = ($data['ownership'] ?? Car::OWNERSHIP_EXTERNAL) === Car::OWNERSHIP_COMPANY
+            ? Car::OWNERSHIP_COMPANY
+            : Car::OWNERSHIP_EXTERNAL;
+        $data['fleet_name'] = trim((string) ($data['fleet_name'] ?? '')) ?: null;
+
+        return $data;
     }
 
 }

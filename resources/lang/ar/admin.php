@@ -399,6 +399,8 @@ return [
     'cars.create' => 'إنشاء سيارة',
     'cars.update' => 'تحديث سيارة',
     'cars.delete' => 'حذف سيارة',
+    'fleet.index' => 'عرض أصول السيارات',
+    'fleet.manage' => 'إدارة أصول السيارات',
     'employees.index' => 'عرض الموظفين',
     'employees.create' => 'إنشاء موظف',
     'employees.update' => 'تحديث موظف',

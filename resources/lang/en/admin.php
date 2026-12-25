@@ -355,6 +355,8 @@ return [
     'cars.create' => 'Create Car',
     'cars.update' => 'Update Car',
     'cars.delete' => 'Delete Car',
+    'fleet.index' => 'View Fleet Assets',
+    'fleet.manage' => 'Manage Fleet Assets',
     'employees.index' => 'View Employees',
     'employees.create' => 'Create Employee',
     'employees.update' => 'Update Employee',

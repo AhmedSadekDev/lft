@@ -27,7 +27,9 @@ class UpdateRequest extends FormRequest
     {
         return [
             'car_number'     =>  'required|unique:cars,car_number,'. $this->car->id,
-            'wallet' => 'nullable|numeric'
+            'wallet' => 'nullable|numeric',
+            'ownership' => 'nullable|in:company,external',
+            'fleet_name' => 'nullable|string|max:191',
         ];
     }
 
