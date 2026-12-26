@@ -201,6 +201,10 @@
     #bulkApproveBar.is-visible {
         display: inline-flex;
     }
+    .lft-exp-table-wrap {
+        overflow-x: auto;
+        overflow-y: visible;
+    }
     .lft-exp-table-wrap .dataTables_wrapper .dataTables_paginate,
     .lft-exp-table-wrap .dataTables_wrapper .dataTables_info,
     .lft-exp-table-wrap .dataTables_wrapper .dataTables_length,
@@ -712,7 +716,7 @@
                     data: { version: version },
                     type: 'delete',
                     success: function () {
-                        var $row = $('tr[data-expense-id="' + id + '"]');
+                        var $row = statementRows().filter('[data-expense-id="' + id + '"]');
                         var wasPending = $row.attr('data-pending-expense') === '1';
                         if ($row.length && $.fn.DataTable && $.fn.DataTable.isDataTable('#table')) {
                             $('#table').DataTable().row($row).remove().draw(false);
@@ -876,6 +880,7 @@
                         }
                     }
                 });
+                $('#table').on('draw.dt', syncBulkApproveBar);
             }
         });
 
