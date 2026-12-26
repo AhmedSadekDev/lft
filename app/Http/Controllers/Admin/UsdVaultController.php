@@ -35,7 +35,7 @@ class UsdVaultController extends Controller
         return view('admin.usd-vault.index', [
             'vault' => $vault,
             'agents' => Agent::query()->orderBy('name')->get(['id', 'name', 'wallet_usd']),
-            'banks' => Bank::query()->orderBy('name')->get(['id', 'name', 'amount_usd']),
+            'banks' => Bank::query()->forTransfers('USD')->orderBy('name')->get(),
             'recent' => UsdVaultTransaction::query()
                 ->with(['agent:id,name', 'bank:id,name'])
                 ->whereNull('reversed_at')

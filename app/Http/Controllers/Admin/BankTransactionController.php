@@ -32,6 +32,9 @@ class BankTransactionController extends Controller
     public function index(Request $request, $id)
     {
         $bank = Bank::findOrfail($id);
+        if (\App\Support\BankSchema::ready()) {
+            $bank->load('institution');
+        }
         $banktransactions = BankTrnsaction::query();
 
         if ($request->filled('date_from')) {
@@ -57,7 +60,11 @@ class BankTransactionController extends Controller
     public function create($id)
     {
         $bank = Bank::findOrfail($id);
-        $banks = Bank::where('id', '!=', $id)->get();
+        $banks = Bank::query()
+            ->where('id', '!=', $id)
+            ->forTransfers($bank->currency ?: null)
+            ->orderBy('name')
+            ->get();
         $companies  = Company::all();
         $vault = Vault::first();
 

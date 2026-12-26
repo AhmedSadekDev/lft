@@ -22,6 +22,8 @@ return [
     'en_title'                  => 'English Title',
     'ar_description'            => 'Arabic Description',
     'en_description'            => 'English Description',
+    'ar_address'                => 'Arabic Address',
+    'en_address'                => 'English Address',
     'search'                    => 'Search',
     // ------------------ Main ------------------
 

@@ -90,7 +90,7 @@
                         <select id="bankSelect" class="form-control" name="trans_bank_id">
                             @foreach ($banks as $otherBank)
                                 <option value="{{ $otherBank->id }}" @if (old('trans_bank_id') == $otherBank->id) selected @endif>
-                                    {{ $otherBank->name }}
+                                    {{ $otherBank->displayName() }}
                                 </option>
                             @endforeach
                         </select>

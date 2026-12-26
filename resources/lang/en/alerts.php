@@ -23,7 +23,7 @@ return [
     'are_you_sure_delete_all_selected' => 'Are you sure you want to delete all selected items?',
     'not_revert_information'    => 'You will not be able to revert this!',
     'maximum_services'          => 'The maximum number of services that can be added has been reached',
-    'maximum_choose_us'         => 'The maximum number of chooses that can be added has been reached',
+    'maximum_choose_us'         => 'Why Choose Us accepts 5 items only. Delete an existing item before adding another.',
 
     'no_data_found'             => 'No data found',
     'no_records'                => 'No records found',

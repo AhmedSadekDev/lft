@@ -980,7 +980,7 @@ class AccountController extends Controller
     public function showPaymentForm($companyId)
     {
         $company = Company::findOrFail($companyId);
-        $banks = Bank::orderBy('name')->get();
+        $banks = Bank::query()->forTransfers('EGP')->orderBy('name')->get();
 
         $currentBalances = $this->calculateCurrentBalances($company);
         $currentBalance = $currentBalances[InvoiceCurrency::EGP];

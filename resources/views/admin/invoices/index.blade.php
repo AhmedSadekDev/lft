@@ -346,7 +346,7 @@
                                 <label for="bank_id">{{ __('admin.bank') }}</label>
                                 <select name="bank_id" id="bank_id" class="form-control">
                                     @foreach ($banks as $bank)
-                                        <option value="{{ $bank->id }}">{{ $bank->name }}</option>
+                                        <option value="{{ $bank->id }}">{{ $bank->displayName() }}</option>
                                     @endforeach
                                 </select>
                                 @error('bank_id')
@@ -396,7 +396,7 @@
                                 <label for="update_bank_id">{{ __('admin.bank') }}</label>
                                 <select name="bank_id" id="update_bank_id" class="form-control">
                                     @foreach ($banks as $bank)
-                                        <option value="{{ $bank->id }}">{{ $bank->name }}</option>
+                                        <option value="{{ $bank->id }}">{{ $bank->displayName() }}</option>
                                     @endforeach
                                 </select>
                                 @error('bank_id')

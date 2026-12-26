@@ -35,6 +35,30 @@
                 <!-- For loop this div -->
                 <div class="col-md-6 col-sm-12">
                     <div class="form-group">
+                        {!! Form::label("input_address_ar", __('admin.ar_address'), []) !!}
+                        {!! Form::text('address[ar]', old('address.ar', isset($setting) ? $setting->translatedAddress('ar') : ''), ["class" => "form-control", "id" => "input_address_ar", "placeholder"=> __('admin.ar_address')]) !!}
+                        @error('address.ar')
+                            <small class="aleart text-danger">{{ $message }}</small>
+                        @enderror
+                    </div>
+                </div>
+                <!-- For loop this div -->
+
+                <!-- For loop this div -->
+                <div class="col-md-6 col-sm-12">
+                    <div class="form-group">
+                        {!! Form::label("input_address_en", __('admin.en_address'), []) !!}
+                        {!! Form::text('address[en]', old('address.en', isset($setting) ? $setting->translatedAddress('en') : ''), ["class" => "form-control", "id" => "input_address_en", "placeholder"=> __('admin.en_address')]) !!}
+                        @error('address.en')
+                            <small class="aleart text-danger">{{ $message }}</small>
+                        @enderror
+                    </div>
+                </div>
+                <!-- For loop this div -->
+
+                <!-- For loop this div -->
+                <div class="col-md-6 col-sm-12">
+                    <div class="form-group">
                         {!! Form::label("input_whatsapp", 'Whatsapp', ["class" => "required-field"]) !!}
                         {!! Form::text('whatsapp' , old('whatsapp'), ["class" => "form-control", "id" => "input_whatsapp", "placeholder"=> 'Whatsapp']) !!}
                         @error('whatsapp')

@@ -75,6 +75,15 @@
                 </div>
             </div>
             <div class="card-body">
+                @if (\App\Support\BankSchema::ready() && $bank->account_number)
+                    <div class="mb-4 text-muted">
+                        <div><strong>{{ $bank->displayName() }}</strong></div>
+                        <div>رقم الحساب: {{ $bank->account_number }}</div>
+                        <div>IBAN: {{ $bank->iban ?: '—' }}</div>
+                        <div>Swift: {{ $bank->institution?->swift_code ?: '—' }}</div>
+                        <div>الرصيد: {{ number_format($bank->ledgerBalance(), 2) }}</div>
+                    </div>
+                @endif
                 <table class="table table-responsive-xl" id="table">
                     <thead class="thead-light">
                         <tr>

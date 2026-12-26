@@ -30,6 +30,10 @@ class ChooseUsController extends Controller
      */
     public function create()
     {
+        if ($this->hasReachedChooseUsLimit()) {
+            return redirect()->route('chooseUs.index')->with(['error' => __('alerts.maximum_choose_us')]);
+        }
+
         $input = [
             'method' => 'POST',
             'action' => route('chooseUs.store'),
@@ -46,12 +50,12 @@ class ChooseUsController extends Controller
      */
     public function store(ChooseRequest $request)
     {
-        if(!is_null(ChooseUs::count()) && ChooseUs::count() > 4){
-            return redirect()->route('chooseUs.index')->with(['error' => __('alerts.maximum_services')]);
+        if ($this->hasReachedChooseUsLimit()) {
+            return redirect()->route('chooseUs.index')->with(['error' => __('alerts.maximum_choose_us')]);
         }
 
         ChooseUs::create($request->validated());
-        return redirect()->route('chooseUs.index');
+        return redirect()->route('chooseUs.index')->with(['success' => __('alerts.added_successfully')]);
     }
 
     /**
@@ -105,5 +109,10 @@ class ChooseUsController extends Controller
     {
         $chooseU->delete();
         return response()->json(['staus' => true, 'msg' => __('alerts.deleted_successfully')], 200);
+    }
+
+    private function hasReachedChooseUsLimit(): bool
+    {
+        return ChooseUs::count() >= 5;
     }
 }

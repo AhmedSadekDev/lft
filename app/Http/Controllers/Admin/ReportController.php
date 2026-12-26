@@ -58,7 +58,7 @@ class ReportController extends Controller
             'isDefaultRange' => $built['is_default_range'],
             'perPage' => $request->get('per_page', 15),
             'awaitingReviewIds' => $built['awaitingReviewIds'],
-            'banks' => Bank::query()->orderBy('name')->get(['id', 'name', 'amount']),
+            'banks' => Bank::query()->forTransfers('EGP')->orderBy('name')->get(),
         ]);
     }
 

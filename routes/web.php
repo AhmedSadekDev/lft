@@ -496,6 +496,8 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
 
 
     // ----------------- banks -----------------
+    Route::post('banks/institutions', [BankController::class, 'storeInstitution'])->name('banks.institutions.store');
+    Route::put('banks/institutions/{institution}', [BankController::class, 'updateInstitution'])->name('banks.institutions.update');
     Route::resource('banks', BankController::class);
     Route::prefix('agent_car_transfer')->group(function () {
         Route::post('/store', [AgentCarTranferController::class, 'store'])->name('agent_car_tranfer.store');

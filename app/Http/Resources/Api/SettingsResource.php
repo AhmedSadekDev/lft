@@ -17,6 +17,7 @@ class SettingsResource extends JsonResource
         return [
             'phone'     => $this->phone ?? null,
             'email'     => $this->email ?? null,
+            'address'   => $this->resource instanceof \App\Models\Setting ? $this->publicAddress() : null,
             'whatsapp'  => $this->whatsapp ?? null,
             'facebook'  => $this->facebook ?? null,
             'twitter'   => $this->twitter ?? null,

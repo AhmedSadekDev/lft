@@ -34,7 +34,7 @@ class BookingServiceController extends Controller
             ->company
             ->services
             ->pluck('pivot.cost', 'id');
-        $banks = Bank::whereNotNull('name')->pluck('name', 'id');
+        $banks = collect(Bank::optionLabels('EGP'));
         $agents = Agent::whereNotNull('name')->pluck('name', 'id');
         $suppliers = Supplier::orderBy('name')->pluck('name', 'id');
 
@@ -106,7 +106,7 @@ class BookingServiceController extends Controller
 
         $service_type_id = $booking_service->service->service_category_id ?? null;
 
-        $banks = Bank::whereNotNull('name')->pluck('name', 'id');
+        $banks = collect(Bank::optionLabels('EGP'));
         $agents = Agent::whereNotNull('name')->pluck('name', 'id');
         $suppliers = Supplier::orderBy('name')->pluck('name', 'id');
 

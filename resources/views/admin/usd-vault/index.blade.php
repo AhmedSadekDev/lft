@@ -67,7 +67,7 @@
                                 <select name="bank_id" class="form-control">
                                     <option value="">—</option>
                                     @foreach($banks as $bank)
-                                        <option value="{{ $bank->id }}">{{ $bank->name }} (${{ number_format((float)($bank->amount_usd ?? 0), 2) }})</option>
+                                        <option value="{{ $bank->id }}">{{ $bank->optionLabel() }}</option>
                                     @endforeach
                                 </select>
                             </div>

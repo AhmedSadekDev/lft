@@ -30,7 +30,7 @@ class VaultController extends Controller
     {
         $vault = Vault::first();
         $agents = Agent::query()->orderBy('name')->pluck('name', 'id');
-        $banks = Bank::query()->orderBy('name')->get(['id', 'name', 'amount']);
+        $banks = Bank::query()->forTransfers('EGP')->orderBy('name')->get();
 
         return view('admin.vaults.index', compact('vault', 'agents', 'banks'));
     }

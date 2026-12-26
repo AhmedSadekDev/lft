@@ -8,13 +8,24 @@
             <div class="card-toolbar">
                 <!--begin::Button-->
                 @if(auth()->user()->hasPermissionTo('chooseUs.create'))
-                <a href="{{route('chooseUs.create')}}" class="btn btn-primary font-weight-bolder">
-                    <i class="fas fa-plus" aria-hidden="true"></i>{{ __('admin.add') }}
-                </a>
+                    @if($chooses->count() >= 5)
+                    <button type="button" class="btn btn-secondary font-weight-bolder" disabled>
+                        <i class="fas fa-plus" aria-hidden="true"></i>{{ __('admin.add') }}
+                    </button>
+                    @else
+                    <a href="{{route('chooseUs.create')}}" class="btn btn-primary font-weight-bolder">
+                        <i class="fas fa-plus" aria-hidden="true"></i>{{ __('admin.add') }}
+                    </a>
+                    @endif
                 @endif
                 <!--end::Button-->
             </div>
         </div>
+        @if($chooses->count() >= 5)
+        <div class="alert alert-warning mx-9 mt-5 mb-0" role="alert">
+            {{ __('alerts.maximum_choose_us') }}
+        </div>
+        @endif
         <div class="card-body">
             <table class="table table-responsive-xl" id="table">
                 <thead class="thead-light">

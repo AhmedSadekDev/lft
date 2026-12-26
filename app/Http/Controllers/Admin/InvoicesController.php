@@ -65,7 +65,7 @@ class InvoicesController extends Controller
 
         $bookings = $bookings->whereHas('invoice')->get();
         $companies = Company::where('taxed', 1)->get();
-        $banks = Bank::all();
+        $banks = Bank::query()->forTransfers('EGP')->orderBy('name')->get();
         
         
 

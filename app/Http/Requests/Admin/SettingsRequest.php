@@ -26,6 +26,9 @@ class SettingsRequest extends FormRequest
         return [
             'phone'     => ['required', 'numeric', 'digits_between:9,12'],
             'email'     => ['required', 'string', 'email', 'max:255'],
+            'address'   => ['nullable', 'array'],
+            'address.ar'=> ['nullable', 'string', 'max:500'],
+            'address.en'=> ['nullable', 'string', 'max:500'],
             'whatsapp'  => ['nullable', 'sometimes', 'string', 'max:255'],
             'facebook'  => ['nullable', 'sometimes', 'string', 'max:255'],
             'twitter'   => ['nullable', 'sometimes', 'string', 'max:255'],

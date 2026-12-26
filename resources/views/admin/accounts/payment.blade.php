@@ -325,7 +325,7 @@
                                 <option value="">اختر البنك</option>
                                 @foreach($banks as $bank)
                                     <option value="{{ $bank->id }}" {{ old('bank_id') == $bank->id ? 'selected' : '' }}>
-                                        {{ $bank->name }}
+                                        {{ $bank->displayName() }}
                                     </option>
                                 @endforeach
                             </select>
