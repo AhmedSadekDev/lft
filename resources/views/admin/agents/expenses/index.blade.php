@@ -201,6 +201,12 @@
     #bulkApproveBar.is-visible {
         display: inline-flex;
     }
+    .lft-exp-table-wrap .dataTables_wrapper .dataTables_paginate,
+    .lft-exp-table-wrap .dataTables_wrapper .dataTables_info,
+    .lft-exp-table-wrap .dataTables_wrapper .dataTables_length,
+    .lft-exp-table-wrap .dataTables_wrapper .dataTables_filter {
+        padding-top: 10px;
+    }
 </style>
 
 <div class="container-fluid lft-simple-page lft-exp-page">
@@ -324,7 +330,7 @@
                 @endif
             </form>
 
-            <div class="table-responsive">
+            <div class="table-responsive lft-exp-table-wrap">
                 <table class="table table-hover lft-exp-table no-datatable" id="table">
                     <thead class="thead-light">
                         <tr>
@@ -529,8 +535,16 @@
             });
         }
 
+        function statementRows() {
+            if ($.fn.DataTable && $.fn.DataTable.isDataTable('#table')) {
+                return $($('#table').DataTable().rows().nodes());
+            }
+
+            return $('#table tbody tr');
+        }
+
         function selectedExpenseIds() {
-            return $('.js-expense-select:checked').map(function () {
+            return statementRows().find('.js-expense-select:checked').map(function () {
                 return parseInt(this.value, 10);
             }).get().filter(Boolean);
         }
@@ -542,7 +556,7 @@
             $bar.toggleClass('is-visible', ids.length > 0);
 
             var $all = $('#selectAllPending');
-            var total = $('.js-expense-select').length;
+            var total = statementRows().find('.js-expense-select').length;
             if ($all.length && total) {
                 $all.prop('checked', ids.length === total);
                 $all.prop('indeterminate', ids.length > 0 && ids.length < total);
@@ -550,14 +564,14 @@
         }
 
         function toggleSelectAllPending(master) {
-            $('.js-expense-select').prop('checked', !!master.checked);
+            statementRows().find('.js-expense-select').prop('checked', !!master.checked);
             syncBulkApproveBar();
         }
 
         function markExpenseRowsApproved(ids, versionById) {
             versionById = versionById || {};
             ids.forEach(function (id) {
-                var $row = $('tr[data-expense-id="' + id + '"]');
+                var $row = statementRows().filter('[data-expense-id="' + id + '"]');
                 if (!$row.length) return;
 
                 var nextVersion = parseInt(versionById[id], 10);
@@ -585,7 +599,7 @@
             $('.lft-exp-chip.is-pending strong').first().text(Math.max(0, pendingLeft - n));
             $('.lft-exp-chip.is-done strong').first().text(reviewed + n);
 
-            var remainingChecks = $('.js-expense-select').length;
+            var remainingChecks = statementRows().find('.js-expense-select').length;
             if (!remainingChecks) {
                 $('#selectAllPending').closest('th').empty();
                 $('#bulkApproveBar').removeClass('is-visible').hide();
@@ -838,8 +852,10 @@
 
             if ($.fn.DataTable && !$.fn.DataTable.isDataTable('#table')) {
                 $('#table').DataTable({
+                    paging: true,
+                    pageLength: 25,
+                    lengthMenu: [10, 25, 50, 100],
                     order: [[8, 'desc']],
-                    pageLength: 10,
                     columnDefs: [
                         { orderable: false, targets: [0, 2, 10] },
                         { searchable: false, targets: [0, 2, 10] }
