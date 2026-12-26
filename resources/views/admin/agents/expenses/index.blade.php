@@ -1,12 +1,24 @@
 @extends("layouts.admin")
 @section("content")
 @php
-    $agentExpenseRows = $allExpenses->filter(fn ($item) => $item instanceof \App\Models\AgentExpense);
+    $statementRows = $statementRows ?? $allExpenses;
+    $agentExpenseRows = $statementRows->filter(fn ($item) => $item instanceof \App\Models\AgentExpense);
     $pendingVaultReturnIds = $pendingVaultReturnIds ?? collect();
     $pendingCount = $awaitingReviewIds->count() + $pendingVaultReturnIds->count();
     $reviewedCount = $agentExpenseRows->reject(fn ($item) => $awaitingReviewIds->has($item->id))->count()
-        + $allExpenses->filter(fn ($item) => $item instanceof \App\Models\MoneyTransfer
+        + $statementRows->filter(fn ($item) => $item instanceof \App\Models\MoneyTransfer
             && (int) $item->type === \App\Models\MoneyTransfer::vaultReturnApproved)->count();
+    $sort = $sort ?? 'date';
+    $dir = $dir ?? 'asc';
+    $sortUrl = function (string $column) use ($agent, $sort, $dir) {
+        $nextDir = ($sort === $column && $dir === 'asc') ? 'desc' : 'asc';
+
+        return route('expenses.agent_expenses', array_filter(array_merge(
+            ['agent' => $agent],
+            request()->except('page'),
+            ['sort' => $column, 'dir' => $nextDir]
+        ), fn ($value) => $value !== null && $value !== ''));
+    };
 @endphp
 <style>
     .lft-exp-page .lft-exp-summary {
@@ -205,6 +217,10 @@
         overflow-x: auto;
         overflow-y: visible;
     }
+    .lft-exp-table thead a {
+        color: inherit;
+        text-decoration: none;
+    }
     .lft-exp-table-wrap .dataTables_wrapper .dataTables_paginate,
     .lft-exp-table-wrap .dataTables_wrapper .dataTables_info,
     .lft-exp-table-wrap .dataTables_wrapper .dataTables_length,
@@ -306,11 +322,25 @@
                         <label for="toDate" class="font-weight-bold mb-1">إلى تاريخ</label>
                         <input type="date" id="toDate" name="to" value="{{ ($day ?? null) ? '' : request('to') }}" class="form-control">
                     </div>
+                    <div class="col-md-3 col-sm-6 mb-2">
+                        <label for="statementSearch" class="font-weight-bold mb-1">بحث</label>
+                        <input type="search" id="statementSearch" name="q" value="{{ $search ?? request('q') }}" class="form-control" placeholder="رقم، عنوان، مندوب، مبلغ">
+                    </div>
+                    <div class="col-md-2 col-sm-6 mb-2">
+                        <label for="perPage" class="font-weight-bold mb-1">في الصفحة</label>
+                        <select id="perPage" name="per_page" class="form-control">
+                            @foreach([10, 25, 50, 100] as $size)
+                                <option value="{{ $size }}" @selected((int) ($perPage ?? 25) === $size)>{{ $size }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <input type="hidden" name="sort" value="{{ $sort }}">
+                    <input type="hidden" name="dir" value="{{ $dir }}">
                     <div class="col-md-3 col-sm-12 mb-2 d-flex flex-wrap" style="gap: 8px;">
                         <button type="submit" class="btn btn-primary font-weight-bolder">
                             <i class="fas fa-filter"></i> تطبيق الفلتر
                         </button>
-                        @if(request('day') || request('from') || request('to'))
+                        @if(request('day') || request('from') || request('to') || request('q'))
                             <a href="{{ route('expenses.agent_expenses', $agent) }}" class="btn btn-light font-weight-bolder">
                                 إلغاء الفلتر
                             </a>
@@ -321,7 +351,7 @@
                     <div class="text-muted font-size-sm mt-1">
                         يوم {{ $day }}:
                         الرصيد قبل اليوم {{ number_format((float) $openingBalance, 2) }}
-                        — حركات اليوم {{ $allExpenses->count() }}
+                        — حركات اليوم {{ $statementCount ?? $statementRows->count() }}
                         — الرصيد آخر اليوم {{ number_format((float) $closingBalance, 2) }}
                     </div>
                 @elseif(request('from') || request('to'))
@@ -345,14 +375,14 @@
                                            onclick="toggleSelectAllPending(this)">
                                 @endif
                             </th>
-                            <th scope="col" style="width: 56px;">#</th>
+                            <th scope="col" style="width: 56px;"><a href="{{ $sortUrl('id') }}">#</a></th>
                             <th scope="col" style="width: 72px;">صورة</th>
-                            <th scope="col">{{ __('admin.title') }}</th>
+                            <th scope="col"><a href="{{ $sortUrl('title') }}">{{ __('admin.title') }}</a></th>
                             <th scope="col">المندوب / المشرف</th>
-                            <th scope="col">{{ __('admin.value') }}</th>
-                            <th scope="col">رصيد قبل</th>
-                            <th scope="col">رصيد بعد</th>
-                            <th scope="col">{{ __('main.date') }}</th>
+                            <th scope="col"><a href="{{ $sortUrl('value') }}">{{ __('admin.value') }}</a></th>
+                            <th scope="col"><a href="{{ $sortUrl('balance_before') }}">رصيد قبل</a></th>
+                            <th scope="col"><a href="{{ $sortUrl('balance_after') }}">رصيد بعد</a></th>
+                            <th scope="col"><a href="{{ $sortUrl('date') }}">{{ __('main.date') }}</a></th>
                             <th scope="col">المراجعة</th>
                             <th scope="col" style="min-width: 180px;">{{ __('admin.actions') }}</th>
                         </tr>
@@ -524,6 +554,22 @@
                     </tbody>
                 </table>
             </div>
+            @if($allExpenses instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator)
+                <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap" style="gap: 8px;">
+                    <div class="text-muted">
+                        @if($allExpenses->total() > 0)
+                            إظهار {{ $allExpenses->firstItem() }} إلى {{ $allExpenses->lastItem() }} من أصل {{ $allExpenses->total() }}
+                        @else
+                            لا توجد حركات
+                        @endif
+                    </div>
+                    @if($allExpenses->hasPages())
+                        <div>
+                            {{ $allExpenses->appends(request()->query())->links('pagination::bootstrap-4') }}
+                        </div>
+                    @endif
+                </div>
+            @endif
         </div>
     </div>
 </div>
@@ -853,35 +899,6 @@
 
         $(document).ready(function () {
             syncBulkApproveBar();
-
-            if ($.fn.DataTable && !$.fn.DataTable.isDataTable('#table')) {
-                $('#table').DataTable({
-                    paging: true,
-                    pageLength: 25,
-                    lengthMenu: [10, 25, 50, 100],
-                    order: [[8, 'desc']],
-                    columnDefs: [
-                        { orderable: false, targets: [0, 2, 10] },
-                        { searchable: false, targets: [0, 2, 10] }
-                    ],
-                    language: {
-                        sProcessing: 'جارٍ التحميل...',
-                        sLengthMenu: 'أظهر _MENU_ مدخلات',
-                        sZeroRecords: 'لم يعثر على أية سجلات',
-                        sInfo: 'إظهار _START_ إلى _END_ من أصل _TOTAL_ مدخل',
-                        sInfoEmpty: 'يعرض 0 إلى 0 من أصل 0 سجل',
-                        sInfoFiltered: '(منتقاة من مجموع _MAX_ مُدخل)',
-                        sSearch: 'ابحث:',
-                        oPaginate: {
-                            sFirst: 'الأول',
-                            sPrevious: 'السابق',
-                            sNext: 'التالي',
-                            sLast: 'الأخير'
-                        }
-                    }
-                });
-                $('#table').on('draw.dt', syncBulkApproveBar);
-            }
         });
 
         function refreshStatementTableRow($row) {

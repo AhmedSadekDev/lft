@@ -11,6 +11,8 @@ use App\Services\AgentCustodyStatementService;
 use App\Services\AgentVaultReturnService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -23,7 +25,7 @@ class ExpenseController extends Controller
 
         $statementService = app(AgentCustodyStatementService::class);
         $statement = $statementService->build($agent, $from, $to);
-        $allExpenses = $statement['rows']->map(fn (array $row) => $row['model'])->values();
+        $statementRows = $statement['rows']->map(fn (array $row) => $row['model'])->values();
         $balancesByKey = $statement['balances_by_key'];
         $openingBalance = $statement['opening_balance'];
         $closingBalance = $statement['closing_balance'];
@@ -38,28 +40,53 @@ class ExpenseController extends Controller
             : $closingBalance;
         $walletGap = round($walletBalance - $statementBalance, 2);
 
-        $expenseModels = new EloquentCollection(
-            $allExpenses->filter(fn ($item) => $item instanceof AgentExpense)->all()
-        );
-        if ($expenseModels->isNotEmpty()) {
-            $expenseModels->loadMissing(['bookingService.agent', 'bookingService.creator', 'booking', 'images']);
+        $this->loadStatementRelations($statementRows);
+
+        $search = trim((string) $request->input('q', ''));
+        $sort = (string) $request->input('sort', 'date');
+        $dir = strtolower((string) $request->input('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $filteredRows = $this->filterStatementRows($statementRows, $search);
+        $filteredRows = $this->sortStatementRows($filteredRows, $sort, $dir, $balancesByKey, $effectiveByKey);
+
+        $perPage = (int) $request->input('per_page', 25);
+        if (! in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 25;
         }
+        $page = max(1, (int) $request->input('page', 1));
+        $allExpenses = new LengthAwarePaginator(
+            $filteredRows->forPage($page, $perPage)->values(),
+            $filteredRows->count(),
+            $perPage,
+            $page,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]
+        );
 
-        $shownExpenseIds = $expenseModels->pluck('id');
-        $awaitingReviewIds = $agent->expenses()
-            ->awaitingDashboardReview()
-            ->whereIn('id', $shownExpenseIds)
-            ->pluck('id')
-            ->flip();
+        $periodExpenseIds = $statementRows
+            ->filter(fn ($item) => $item instanceof AgentExpense)
+            ->pluck('id');
+        $awaitingReviewIds = $periodExpenseIds->isEmpty()
+            ? collect()
+            : $agent->expenses()
+                ->awaitingDashboardReview()
+                ->whereIn('id', $periodExpenseIds)
+                ->pluck('id')
+                ->flip();
 
-        $pendingVaultReturnIds = $allExpenses
+        $pendingVaultReturnIds = $statementRows
             ->filter(fn ($item) => $item instanceof MoneyTransfer
                 && (int) $item->type === MoneyTransfer::vaultReturnPending)
             ->pluck('id')
             ->flip();
 
+        $statementCount = $statementRows->count();
+
         return view('admin.agents.expenses.index', compact(
             'allExpenses',
+            'statementRows',
+            'statementCount',
             'agent',
             'awaitingReviewIds',
             'pendingVaultReturnIds',
@@ -72,8 +99,92 @@ class ExpenseController extends Controller
             'walletGap',
             'from',
             'to',
-            'day'
+            'day',
+            'search',
+            'sort',
+            'dir',
+            'perPage'
         ));
+    }
+
+    private function loadStatementRelations(Collection $rows): void
+    {
+        $expenseModels = new EloquentCollection(
+            $rows->filter(fn ($item) => $item instanceof AgentExpense)->all()
+        );
+        if ($expenseModels->isNotEmpty()) {
+            $expenseModels->loadMissing(['bookingService.agent', 'bookingService.creator', 'booking', 'images', 'service', 'agent']);
+        }
+
+        $transferModels = new EloquentCollection(
+            $rows->filter(fn ($item) => $item instanceof MoneyTransfer)->all()
+        );
+        if ($transferModels->isNotEmpty()) {
+            $transferModels->loadMissing(['transferer', 'transfered']);
+        }
+    }
+
+    private function filterStatementRows(Collection $rows, string $search): Collection
+    {
+        if ($search === '') {
+            return $rows->values();
+        }
+
+        $needle = mb_strtolower($search);
+
+        return $rows->filter(function ($item) use ($needle) {
+            $haystack = mb_strtolower(trim(implode(' ', [
+                (string) $item->id,
+                (string) ($item->title ?? ''),
+                (string) ($item->value ?? ''),
+                (string) ($item->responsible_name ?? ''),
+                (string) ($item->transferer?->name ?? ''),
+                (string) ($item->transfered?->name ?? ''),
+                (string) ($item->booking?->booking_number ?? ''),
+            ])));
+
+            return str_contains($haystack, $needle);
+        })->values();
+    }
+
+    private function sortStatementRows(Collection $rows, string $sort, string $dir, array $balancesByKey, array $effectiveByKey): Collection
+    {
+        $allowed = ['id', 'title', 'value', 'balance_before', 'balance_after', 'date'];
+        if (! in_array($sort, $allowed, true)) {
+            $sort = 'date';
+        }
+
+        $sorted = $rows->sort(function ($left, $right) use ($sort, $balancesByKey, $effectiveByKey) {
+            $leftKey = $this->statementRowKey($left);
+            $rightKey = $this->statementRowKey($right);
+            $leftValue = $this->statementSortValue($left, $leftKey, $sort, $balancesByKey, $effectiveByKey);
+            $rightValue = $this->statementSortValue($right, $rightKey, $sort, $balancesByKey, $effectiveByKey);
+
+            if ($leftValue == $rightValue) {
+                return strcmp($leftKey, $rightKey);
+            }
+
+            return $leftValue <=> $rightValue;
+        })->values();
+
+        return $dir === 'desc' ? $sorted->reverse()->values() : $sorted;
+    }
+
+    private function statementRowKey($item): string
+    {
+        return $item instanceof AgentExpense ? 'expense:' . $item->id : 'transfer:' . $item->id;
+    }
+
+    private function statementSortValue($item, string $key, string $sort, array $balancesByKey, array $effectiveByKey)
+    {
+        return match ($sort) {
+            'id' => (int) $item->id,
+            'title' => mb_strtolower((string) ($item->title ?? '')),
+            'value' => (float) ($item->value ?? 0),
+            'balance_before' => (float) ($balancesByKey[$key]['balance_before'] ?? 0),
+            'balance_after' => (float) ($balancesByKey[$key]['balance_after'] ?? 0),
+            default => optional($effectiveByKey[$key] ?? null)->timestamp ?? 0,
+        };
     }
 
     public function export_agent_expenses(Request $request, Agent $agent)

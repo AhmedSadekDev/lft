@@ -249,7 +249,7 @@ class AgentVaultReturnAndCustodyTest extends TestCase
         $view = app(ExpenseController::class)->agent_expenses(new Request(), Agent::findOrFail(1));
         $rows = $view->getData()['allExpenses'];
 
-        $this->assertSame([$approved->id, $pending->id], $rows->pluck('id')->all());
+        $this->assertSame([$approved->id, $pending->id], $rows->getCollection()->pluck('id')->all());
     }
 
     public function test_agent_expenses_day_filter_shows_balance_before_that_day(): void
@@ -285,6 +285,53 @@ class AgentVaultReturnAndCustodyTest extends TestCase
         $this->assertSame(5000.0, (float) $data['openingBalance']);
         $this->assertSame(6200.0, (float) $data['closingBalance']);
         $this->assertCount(1, $data['allExpenses']);
+        $this->assertSame(1, $data['statementCount']);
+    }
+
+    public function test_agent_expenses_paginates_in_the_controller_and_keeps_running_balances(): void
+    {
+        $created = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $created[] = MoneyTransfer::create([
+                'value' => 100 * $i,
+                'type' => MoneyTransfer::fromDashboard,
+                'transferer_type' => User::class,
+                'transferer_id' => 1,
+                'transfered_type' => Agent::class,
+                'transfered_id' => 1,
+                'created_at' => sprintf('2026-12-%02d 10:00:00', $i),
+                'updated_at' => sprintf('2026-12-%02d 10:00:00', $i),
+            ]);
+        }
+
+        $agent = Agent::findOrFail(1);
+        $full = app(\App\Services\AgentCustodyStatementService::class)->build($agent);
+
+        $pageOne = app(ExpenseController::class)->agent_expenses(
+            Request::create('/agent_expenses/1', 'GET', ['per_page' => 10, 'page' => 1]),
+            $agent
+        )->getData()['allExpenses'];
+
+        $pageTwoView = app(ExpenseController::class)->agent_expenses(
+            Request::create('/agent_expenses/1', 'GET', ['per_page' => 10, 'page' => 2]),
+            $agent
+        );
+        $pageTwoData = $pageTwoView->getData();
+        $pageTwo = $pageTwoData['allExpenses'];
+
+        $this->assertSame(12, $pageOne->total());
+        $this->assertCount(10, $pageOne);
+        $this->assertCount(2, $pageTwo);
+        $this->assertSame($created[10]->id, $pageTwo->getCollection()->first()->id);
+        $this->assertSame(12, $pageTwoData['statementCount']);
+        $this->assertSame(7800.0, (float) $pageTwoData['closingBalance']);
+
+        $secondPageKey = 'transfer:' . $created[10]->id;
+        $this->assertSame(
+            (float) $full['balances_by_key'][$secondPageKey]['balance_before'],
+            (float) $pageTwoData['balancesByKey'][$secondPageKey]['balance_before']
+        );
+        $this->assertSame(5500.0, (float) $pageTwoData['balancesByKey'][$secondPageKey]['balance_before']);
     }
 
     public function test_custody_statement_running_balance_after_approved_expense_only(): void
