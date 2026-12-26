@@ -382,7 +382,7 @@
                                                onchange="syncBulkApproveBar()">
                                     @endif
                                 </td>
-                                <td class="text-muted font-weight-bold">{{ $allExpense->id }}</td>
+                                <td class="text-muted font-weight-bold" data-order="{{ $allExpense->id }}">{{ $allExpense->id }}</td>
                                 <td>
                                     @if(count($receiptUrls) > 0)
                                         <div class="d-flex flex-wrap" style="gap: 4px; max-width: 150px;">
@@ -416,22 +416,22 @@
                                         {{ $allExpense->transferer?->name ?? '—' }}
                                     @endif
                                 </td>
-                                <td>
+                                <td data-order="{{ is_numeric($allExpense->value ?? null) ? (float) $allExpense->value : 0 }}">
                                     <span class="lft-exp-value">
                                         {{ is_numeric($allExpense->value ?? null) ? number_format((float) $allExpense->value, 2) : ($allExpense->value ?? '—') }}
                                     </span>
                                 </td>
-                                <td>
+                                <td data-order="{{ $balanceRow ? (float) $balanceRow['balance_before'] : '' }}">
                                     <span class="font-weight-bold text-muted">
                                         {{ $balanceRow ? number_format((float) $balanceRow['balance_before'], 2) : '—' }}
                                     </span>
                                 </td>
-                                <td>
+                                <td data-order="{{ $balanceRow ? (float) $balanceRow['balance_after'] : '' }}">
                                     <span class="font-weight-bold text-success">
                                         {{ $balanceRow ? number_format((float) $balanceRow['balance_after'], 2) : '—' }}
                                     </span>
                                 </td>
-                                <td>
+                                <td data-order="{{ $effectiveAt ? \Carbon\Carbon::parse($effectiveAt)->timestamp : ($createdAt ? \Carbon\Carbon::parse($createdAt)->timestamp : 0) }}">
                                     <span class="lft-exp-date">
                                         {{ $effectiveAt ? \Carbon\Carbon::parse($effectiveAt)->format('Y-m-d H:i') : ($createdAt ? \Carbon\Carbon::parse($createdAt)->format('Y-m-d H:i') : '—') }}
                                     </span>
@@ -576,6 +576,7 @@
                     ' onclick="UnreviewExpense(\'' + id + '\', \'' + nextVersion + '\')">' +
                     '<i class="fas fa-undo"></i> إرجاع للمراجعة</button>'
                 );
+                refreshStatementTableRow($row);
             });
 
             var pendingLeft = parseInt($('.lft-exp-chip.is-pending strong').first().text(), 10) || 0;
@@ -834,6 +835,37 @@
 
         $(document).ready(function () {
             syncBulkApproveBar();
+
+            if ($.fn.DataTable && !$.fn.DataTable.isDataTable('#table')) {
+                $('#table').DataTable({
+                    order: [[8, 'desc']],
+                    pageLength: 10,
+                    columnDefs: [
+                        { orderable: false, targets: [0, 2, 10] },
+                        { searchable: false, targets: [0, 2, 10] }
+                    ],
+                    language: {
+                        sProcessing: 'جارٍ التحميل...',
+                        sLengthMenu: 'أظهر _MENU_ مدخلات',
+                        sZeroRecords: 'لم يعثر على أية سجلات',
+                        sInfo: 'إظهار _START_ إلى _END_ من أصل _TOTAL_ مدخل',
+                        sInfoEmpty: 'يعرض 0 إلى 0 من أصل 0 سجل',
+                        sInfoFiltered: '(منتقاة من مجموع _MAX_ مُدخل)',
+                        sSearch: 'ابحث:',
+                        oPaginate: {
+                            sFirst: 'الأول',
+                            sPrevious: 'السابق',
+                            sNext: 'التالي',
+                            sLast: 'الأخير'
+                        }
+                    }
+                });
+            }
         });
-    </script>
+
+        function refreshStatementTableRow($row) {
+            if ($row.length && $.fn.DataTable && $.fn.DataTable.isDataTable('#table')) {
+                $('#table').DataTable().row($row).invalidate().draw(false);
+            }
+        }
 @endpush
