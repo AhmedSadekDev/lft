@@ -889,4 +889,5 @@
                 $('#table').DataTable().row($row).invalidate().draw(false);
             }
         }
+    </script>
 @endpush
