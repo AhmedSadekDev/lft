@@ -12,6 +12,10 @@ class SendNotification
      */
     public static function sendAsync($token, $title, $text, $data = [], ?string $eventId = null): void
     {
+        if (! SendPushNotificationJob::isDeliverable((string) $token)) {
+            return;
+        }
+
         SendPushNotificationJob::dispatch((string) $token, (string) $title, (string) $text, (array) $data, $eventId);
     }
 
@@ -21,6 +25,10 @@ class SendNotification
      */
     public static function send($token, $title, $text, $data = [], ?string $eventId = null, bool $async = false): bool
     {
+        if (! SendPushNotificationJob::isDeliverable((string) $token)) {
+            return false;
+        }
+
         if ($async) {
             static::sendAsync($token, $title, $text, $data, $eventId);
             return true;

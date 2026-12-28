@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Bank;
 use App\Models\BankInstitution;
+use App\Services\BankAccountMergeService;
 use App\Support\BankSchema;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
@@ -15,7 +16,7 @@ class BankController extends Controller
     {
         $this->middleware('permission:banks.index|bank.index')->only('index');
         $this->middleware('permission:banks.create|bank.create')->only(['create', 'store', 'storeInstitution']);
-        $this->middleware('permission:banks.update|bank.update|banks.udpate|bank.udpate')->only(['edit', 'update', 'updateInstitution']);
+        $this->middleware('permission:banks.update|bank.update|banks.udpate|bank.udpate')->only(['edit', 'update', 'updateInstitution', 'merge']);
         $this->middleware('permission:banks.delete|bank.delete')->only('destroy');
     }
 
@@ -41,9 +42,15 @@ class BankController extends Controller
             ->orderBy('name')
             ->get();
 
+        $mergeTargets = $institutions
+            ->flatMap(fn (BankInstitution $institution) => $institution->accounts->each->setRelation('institution', $institution))
+            ->sortBy(fn (Bank $account) => $account->displayName())
+            ->values();
+
         return view('admin.banks.index', [
             'banks' => $banks,
             'institutions' => $institutions,
+            'mergeTargets' => $mergeTargets,
             'schemaReady' => true,
         ]);
     }
@@ -131,6 +138,18 @@ class BankController extends Controller
         return response()->json(['staus' => true, 'msg' => __('alerts.deleted_successfully')], 200);
     }
 
+    public function merge(Request $request, Bank $bank, BankAccountMergeService $service)
+    {
+        $data = $request->validate([
+            'account_id' => 'required|integer|exists:banks,id',
+        ]);
+
+        $merged = $service->merge($bank->id, (int) $data['account_id']);
+
+        return redirect()->route('banks.index')
+            ->with('success', 'تم دمج الحساب في ' . $merged->displayName());
+    }
+
     public function storeInstitution(Request $request)
     {
         abort_unless(BankSchema::ready(), 422, 'طبّق ملف حسابات البنوك أولاً');
@@ -177,6 +196,8 @@ class BankController extends Controller
             'iban' => 'nullable|string|max:64',
             'currency' => 'required|in:EGP,USD',
             'amount' => 'required|numeric',
+        ], [
+            'account_number.unique' => 'رقم الحساب ده متسجل على حساب تاني. لو ده نفس الحساب، استخدم «دمج» من صفحة البنوك علشان الحساب القديم يفضل بحركاته.',
         ]);
 
         $iban = trim((string) ($data['iban'] ?? ''));

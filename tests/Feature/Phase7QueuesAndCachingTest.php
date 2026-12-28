@@ -178,6 +178,18 @@ class Phase7QueuesAndCachingTest extends TestCase
         $this->assertFalse($result);
     }
 
+    public function test_fcm_job_skips_tokens_fcm_reported_unregistered(): void
+    {
+        $token = 'uninstalled_device_token';
+        $this->assertTrue(SendPushNotificationJob::isDeliverable($token));
+
+        \Illuminate\Support\Facades\Cache::put('fcm_dead_token_' . md5($token), true, now()->addDay());
+
+        $this->assertFalse(SendPushNotificationJob::isDeliverable(" {$token} "));
+        $this->assertFalse((new SendPushNotificationJob($token, 'Title', 'Message'))->handle());
+        $this->assertFalse(\App\Services\SendNotification::send($token, 'Title', 'Message'));
+    }
+
     public function test_fcm_job_idempotency_prevents_duplicate_dispatch(): void
     {
         $token = 'device_token_abc';

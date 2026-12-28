@@ -8,7 +8,7 @@
     $reviewedCount = $agentExpenseRows->reject(fn ($item) => $awaitingReviewIds->has($item->id))->count()
         + $statementRows->filter(fn ($item) => $item instanceof \App\Models\MoneyTransfer
             && (int) $item->type === \App\Models\MoneyTransfer::vaultReturnApproved)->count();
-    $sort = $sort ?? 'date';
+    $sort = $sort ?? 'review';
     $dir = $dir ?? 'asc';
     $sortUrl = function (string $column) use ($agent, $sort, $dir) {
         $nextDir = ($sort === $column && $dir === 'asc') ? 'desc' : 'asc';
@@ -383,7 +383,7 @@
                             <th scope="col"><a href="{{ $sortUrl('balance_before') }}">رصيد قبل</a></th>
                             <th scope="col"><a href="{{ $sortUrl('balance_after') }}">رصيد بعد</a></th>
                             <th scope="col"><a href="{{ $sortUrl('date') }}">{{ __('main.date') }}</a></th>
-                            <th scope="col">المراجعة</th>
+                            <th scope="col"><a href="{{ $sortUrl('review') }}">المراجعة</a></th>
                             <th scope="col" style="min-width: 180px;">{{ __('admin.actions') }}</th>
                         </tr>
                     </thead>

@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('content')
 <div class="container-fluid lft-simple-page">
-    @include('layouts.includes.breadcrumb', ['page' => 'متابعة أصول السيارات'])
+    @include('layouts.includes.breadcrumb', ['page' => 'أسطول السيارات'])
     @include('admin.fleet.partials.nav')
 
     @if(session('success'))
@@ -52,27 +52,5 @@
         </div>
     </div>
 
-    @if(has_app_permission('fleet.manage') && $unmarked->isNotEmpty())
-    <div class="card card-custom gutter-b">
-        <div class="card-header"><h3 class="card-title">تعليم سيارات الشركة</h3></div>
-        <div class="card-body">
-            <p class="text-muted">العربيات دي لسه برّه الأسطول. علّم سيارات المكتب عشان تدخل المتابعة.</p>
-            <form method="POST" action="{{ route('fleet.cars.mark-company') }}">
-                @csrf
-                <div class="row">
-                    @foreach($unmarked as $car)
-                        <div class="col-md-3 mb-2">
-                            <label class="checkbox">
-                                <input type="checkbox" name="car_ids[]" value="{{ $car->id }}">
-                                {{ $car->car_number }}
-                            </label>
-                        </div>
-                    @endforeach
-                </div>
-                <button class="btn btn-primary mt-3">تعليم المحدد كسيارة شركة</button>
-            </form>
-        </div>
-    </div>
-    @endif
 </div>
 @endsection

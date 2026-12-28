@@ -56,6 +56,20 @@
                     </div>
                 </div>
 
+                @if(\App\Support\FleetSchema::driversReady())
+                    @php $fleetDriver = $driver ?? null; @endphp
+                    <div class="col-md-6 col-sm-12">
+                        <div class="form-group">
+                            {!! Form::label('ownership', 'نوع السواق') !!}
+                            {!! Form::select('ownership', ['external' => 'سواق غريب', 'company' => 'سواق شركة'], old('ownership', $fleetDriver->ownership ?? 'external'), ['class' => 'form-control']) !!}
+                            <small class="text-muted">سواق الشركة بس اللي بيظهر في حسابات السواقين ونقلات عربيات المكتب.</small>
+                            @error('ownership')
+                                <small class="aleart text-danger d-block">{{ $message }}</small>
+                            @enderror
+                        </div>
+                    </div>
+                @endif
+
             </div>
         </div>
 

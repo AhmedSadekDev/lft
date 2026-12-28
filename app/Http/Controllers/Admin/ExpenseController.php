@@ -42,28 +42,6 @@ class ExpenseController extends Controller
 
         $this->loadStatementRelations($statementRows);
 
-        $search = trim((string) $request->input('q', ''));
-        $sort = (string) $request->input('sort', 'date');
-        $dir = strtolower((string) $request->input('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
-        $filteredRows = $this->filterStatementRows($statementRows, $search);
-        $filteredRows = $this->sortStatementRows($filteredRows, $sort, $dir, $balancesByKey, $effectiveByKey);
-
-        $perPage = (int) $request->input('per_page', 25);
-        if (! in_array($perPage, [10, 25, 50, 100], true)) {
-            $perPage = 25;
-        }
-        $page = max(1, (int) $request->input('page', 1));
-        $allExpenses = new LengthAwarePaginator(
-            $filteredRows->forPage($page, $perPage)->values(),
-            $filteredRows->count(),
-            $perPage,
-            $page,
-            [
-                'path' => $request->url(),
-                'query' => $request->query(),
-            ]
-        );
-
         $periodExpenseIds = $statementRows
             ->filter(fn ($item) => $item instanceof AgentExpense)
             ->pluck('id');
@@ -80,6 +58,35 @@ class ExpenseController extends Controller
                 && (int) $item->type === MoneyTransfer::vaultReturnPending)
             ->pluck('id')
             ->flip();
+
+        $search = trim((string) $request->input('q', ''));
+        $sort = (string) $request->input('sort', 'review');
+        $dir = strtolower((string) $request->input('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $filteredRows = $this->filterStatementRows($statementRows, $search);
+        $filteredRows = $this->sortStatementRows($filteredRows, $sort, $dir, $balancesByKey, $effectiveByKey);
+        if (! in_array($sort, ['id', 'title', 'value', 'balance_before', 'balance_after', 'date'], true)) {
+            $sort = 'review';
+            [$pendingRows, $otherRows] = $filteredRows->partition(fn ($item) => $item instanceof AgentExpense
+                ? $awaitingReviewIds->has($item->id)
+                : $pendingVaultReturnIds->has($item->id));
+            $filteredRows = $pendingRows->concat($otherRows)->values();
+        }
+
+        $perPage = (int) $request->input('per_page', 25);
+        if (! in_array($perPage, [10, 25, 50, 100], true)) {
+            $perPage = 25;
+        }
+        $page = max(1, (int) $request->input('page', 1));
+        $allExpenses = new LengthAwarePaginator(
+            $filteredRows->forPage($page, $perPage)->values(),
+            $filteredRows->count(),
+            $perPage,
+            $page,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]
+        );
 
         $statementCount = $statementRows->count();
 

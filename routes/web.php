@@ -498,6 +498,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     // ----------------- banks -----------------
     Route::post('banks/institutions', [BankController::class, 'storeInstitution'])->name('banks.institutions.store');
     Route::put('banks/institutions/{institution}', [BankController::class, 'updateInstitution'])->name('banks.institutions.update');
+    Route::post('banks/{bank}/merge', [BankController::class, 'merge'])->name('banks.merge');
     Route::resource('banks', BankController::class);
     Route::prefix('agent_car_transfer')->group(function () {
         Route::post('/store', [AgentCarTranferController::class, 'store'])->name('agent_car_tranfer.store');
@@ -520,6 +521,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::delete('fleet/garage/issues/{issue}', [FleetController::class, 'destroyIssue'])->name('fleet.garage.issues.destroy');
     Route::delete('fleet/garage/batches/{batch}', [FleetController::class, 'destroyBatch'])->name('fleet.garage.batches.destroy');
     Route::post('fleet/cars/mark-company', [FleetController::class, 'markCompanyCars'])->name('fleet.cars.mark-company');
+    Route::post('fleet/drivers/mark-company', [FleetController::class, 'markCompanyDrivers'])->name('fleet.drivers.mark-company');
     Route::get('fleet/drivers', [FleetController::class, 'drivers'])->name('fleet.drivers');
     Route::get('fleet/drivers/{driver}', [FleetController::class, 'driver'])->name('fleet.driver');
     Route::post('fleet/drivers/{driver}/entries', [FleetController::class, 'storeDriverEntry'])->name('fleet.driver.entries.store');

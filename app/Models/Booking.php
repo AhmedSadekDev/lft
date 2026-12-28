@@ -518,6 +518,9 @@ class Booking extends Model
                 case 'assigned':
                 case 'specification':
                 case '0':
+                    $query->whereDoesntHave('invoice');
+                    [$clearanceSql, $clearanceBindings] = ShipmentWorkflow::bookingSql(ShipmentWorkflow::DASHBOARD_ONLY, $query->getModel()->getTable());
+                    $query->whereRaw("COALESCE({$clearanceSql}, 0) = 0", $clearanceBindings);
                     $query->whereHas('bookingContainers', function ($q) {
                         $q->where(function ($sub) {
                             $sub->where('status', 0)
@@ -530,6 +533,7 @@ class Booking extends Model
 
                 case 'waiting':
                 case 'waiting_loading':
+                    $query->whereDoesntHave('invoice');
                     ShipmentWorkflow::constrainBookings($query, ShipmentWorkflow::WITH_WAITING);
                     $query->whereHas('bookingContainers', function ($q) {
                         $q->where('superagent_specification_approved', 1)
@@ -552,12 +556,7 @@ class Booking extends Model
                 case 'clearance':
                     // Clearance is dashboard-only now: treat old tab links as «بانتظار الفاتورة».
                     ShipmentWorkflow::constrainBookings($query, [ShipmentWorkflow::CLEARANCE]);
-                    $query->where(function ($sub) {
-                        $sub->whereDoesntHave('invoice')
-                            ->whereHas('bookingContainers', function ($qc) {
-                                $qc->where('superagent_unloading_approved', 1);
-                            });
-                    });
+                    $query->whereDoesntHave('invoice');
                     break;
 
                 case 'stuffing':
@@ -573,11 +572,13 @@ class Booking extends Model
                 case 'closed':
                 case 'finished':
                 case '3':
-                    $query->where(function ($sub) {
+                    [$clearanceSql, $clearanceBindings] = ShipmentWorkflow::bookingSql(ShipmentWorkflow::DASHBOARD_ONLY, $query->getModel()->getTable());
+                    $query->where(function ($sub) use ($clearanceSql, $clearanceBindings) {
                         $sub->whereHas('invoice')
                             ->orWhereHas('bookingContainers', function ($qc) {
                                 $qc->where('superagent_unloading_approved', 1);
-                            });
+                            })
+                            ->orWhereRaw($clearanceSql, $clearanceBindings);
                     });
                     break;
             }
@@ -586,6 +587,7 @@ class Booking extends Model
 
     private function filterPathStage(Builder $query, array $workflows, int $slot): void
     {
+        $query->whereDoesntHave('invoice');
         ShipmentWorkflow::constrainBookings($query, $workflows);
         $query->whereHas('bookingContainers', function ($q) use ($slot) {
             if ($slot === 1) {

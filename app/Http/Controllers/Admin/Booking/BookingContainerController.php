@@ -197,8 +197,23 @@ class BookingContainerController extends Controller
             unset($validatedData['status'], $validatedData['superagent_specification_approved'], $validatedData['superagent_loading_approved'], $validatedData['superagent_unloading_approved']);
             $oldStatus = (int) $booking_container->status;
             $booking_container->update($validatedData);
-            for ($type = $oldStatus; $type < $targetStatus; $type++) {
-                app(\App\Services\ContainerStageService::class)->approve($booking_container->id, $type);
+            $stages = app(\App\Services\ContainerStageService::class);
+            if ($targetStatus > $oldStatus && \App\Services\ShipmentWorkflow::isDashboardOnlyBooking($booking_container->booking)) {
+                // Clearance has no app stages: moving it forward closes the container.
+                $booking_container->update(\App\Services\ShipmentWorkflow::finishedContainerValues());
+            } else {
+                for ($type = $oldStatus; $type < $targetStatus; $type++) {
+                    // Approving the last stage of a short path already closes the later slots.
+                    if ((int) $booking_container->refresh()->status > $type) {
+                        continue;
+                    }
+                    // An admin moving past التحميل on a path with الانتظار moves it to loading first.
+                    if ($type === 1 && ! $booking_container->is_in_loading && ! $booking_container->superagent_loading_approved
+                        && \App\Services\ShipmentWorkflow::hasWaiting($stages->workflow($booking_container))) {
+                        $stages->moveToLoading([$booking_container->id], true);
+                    }
+                    $stages->approve($booking_container->id, $type, null, true);
+                }
             }
             $booking_container->refresh();
             // Fill from company Excel tariff only when price is still empty after save.
@@ -218,8 +233,11 @@ class BookingContainerController extends Controller
             return redirect($referer)->with(['success' => __('alerts.updated_successfully')]);
         } catch (\Throwable $th) {
             DB::rollBack();
+            if ($th instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                return redirect()->back()->withInput()->with(['error' => $th->getMessage()]);
+            }
             \Illuminate\Support\Facades\Log::error($th);
-            return redirect()->back()->with(['error' => $th]);
+            return redirect()->back()->withInput()->with(['error' => __('alerts.error_occurred')]);
         }
 
     }

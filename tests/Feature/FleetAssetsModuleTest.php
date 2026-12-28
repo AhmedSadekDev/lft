@@ -33,6 +33,8 @@ class FleetAssetsModuleTest extends TestCase
         Schema::create('drivers', function (Blueprint $table) {
             $table->id();
             $table->string('name')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('ownership')->default('external');
             $table->timestamps();
         });
         Schema::create('fleet_stock_batches', function (Blueprint $table) {
@@ -196,6 +198,32 @@ class FleetAssetsModuleTest extends TestCase
         ]);
 
         $this->assertSame(700.0, app(FleetReportService::class)->driverBalance($driver->id));
+    }
+
+    public function test_driver_accounts_list_company_drivers_and_outside_drivers_still_holding_money(): void
+    {
+        $company = Driver::create(['name' => 'سواق المكتب', 'ownership' => 'company']);
+        $outsideWithMoney = Driver::create(['name' => 'سواق غريب معاه عهدة']);
+        $outside = Driver::create(['name' => 'سواق غريب']);
+        FleetDriverEntry::create([
+            'driver_id' => $outsideWithMoney->id,
+            'entry_date' => '2026-12-01',
+            'kind' => 'custody',
+            'amount' => 300,
+        ]);
+
+        $data = app(\App\Http\Controllers\Admin\FleetController::class)
+            ->drivers(app(FleetReportService::class))
+            ->getData();
+
+        $this->assertEqualsCanonicalizing([$company->id, $outsideWithMoney->id], $data['drivers']->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$outsideWithMoney->id, $outside->id], $data['unmarkedDrivers']->pluck('id')->all());
+
+        app(\App\Http\Controllers\Admin\FleetController::class)->markCompanyDrivers(
+            \Illuminate\Http\Request::create('/', 'POST', ['driver_ids' => [$outside->id]])
+        );
+
+        $this->assertTrue($outside->fresh()->isCompanyOwned());
     }
 
     public function test_part_names_match_after_arabic_letter_variants(): void

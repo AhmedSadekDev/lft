@@ -130,8 +130,15 @@ final class ShipmentWorkflow
             return;
         }
 
+        $booking->bookingContainers()->update(self::finishedContainerValues());
+    }
+
+    /** Container columns of a container whose operational stages are all closed. */
+    public static function finishedContainerValues(): array
+    {
         $now = now();
-        $booking->bookingContainers()->update([
+
+        return [
             'status' => 3,
             'superagent_specification_approved' => 1,
             'superagent_loading_approved' => 1,
@@ -144,7 +151,7 @@ final class ShipmentWorkflow
             'loading_completed_at' => $now,
             'unloading_completed_at' => $now,
             'moved_to_loading_at' => $now,
-        ]);
+        ];
     }
 
     public static function stageKey(int $workflow, int $type): string

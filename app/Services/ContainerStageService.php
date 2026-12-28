@@ -254,11 +254,14 @@ class ContainerStageService
         ]);
     }
 
-    public function approve(int $containerId, int $type, ?int $superagentId = null): bool
+    /**
+     * @param  bool  $fromDashboard  dashboard admins may still close stages of an invoiced booking
+     */
+    public function approve(int $containerId, int $type, ?int $superagentId = null, bool $fromDashboard = false): bool
     {
-        return DB::transaction(function () use ($containerId, $type, $superagentId) {
+        return DB::transaction(function () use ($containerId, $type, $superagentId, $fromDashboard) {
             $container = BookingContainer::lockForUpdate()->findOrFail($containerId);
-            abort_if($container->booking()->whereHas('invoice')->exists(), 409, 'تم إصدار فاتورة لهذا الطلب، ولم يعد متاحاً.');
+            abort_if(! $fromDashboard && $container->booking()->whereHas('invoice')->exists(), 409, 'تم إصدار فاتورة لهذا الطلب، ولم يعد متاحاً.');
             $this->assertAvailable($container, $type);
             $name = self::NAMES[$type];
             $flag = 'superagent_'.$name.'_approved';

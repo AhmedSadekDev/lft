@@ -4,6 +4,9 @@
 -- Safe to re-run. Does not change existing bank balances or transactions.
 -- New accounts from the bank sheet are inserted with balance 0.
 -- Existing banks rows stay as they are until linked to an institution.
+-- If an old bank row is the same real account as a sheet account, use «دمج»
+-- on the banks page: the old row keeps its id, movements and balance, takes the
+-- account details, and the sheet row is removed.
 -- =============================================================================
 
 SET @db := DATABASE();

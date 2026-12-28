@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Driver\StoreRequest;
 use App\Http\Requests\Admin\Driver\UpdateRequest;
 use App\Models\Driver;
+use App\Support\FleetSchema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 
@@ -59,7 +60,7 @@ class DriverController extends Controller
      */
     public function store(StoreRequest $request)
     {
-        $driver = Driver::create($request->validated());
+        $driver = Driver::create($this->driverPayload($request->validated()));
 
         return redirect()->route('drivers.index')
             ->with('success', __('alerts.added_successfully'));
@@ -80,7 +81,7 @@ class DriverController extends Controller
 
     public function update(UpdateRequest $request, Driver $driver)
     {
-        $driver->update($request->validated());
+        $driver->update($this->driverPayload($request->validated()));
         return redirect()->route('drivers.index')
             ->with('success', __('alerts.updated_successfully'));
     }
@@ -90,6 +91,21 @@ class DriverController extends Controller
     {
         $driver->delete();
         return response()->json(['staus' => true, 'msg' => __('alerts.deleted_successfully')], 200);
+    }
+
+    private function driverPayload(array $data): array
+    {
+        if (! FleetSchema::driversReady()) {
+            unset($data['ownership']);
+
+            return $data;
+        }
+
+        $data['ownership'] = ($data['ownership'] ?? Driver::OWNERSHIP_EXTERNAL) === Driver::OWNERSHIP_COMPANY
+            ? Driver::OWNERSHIP_COMPANY
+            : Driver::OWNERSHIP_EXTERNAL;
+
+        return $data;
     }
 
 }

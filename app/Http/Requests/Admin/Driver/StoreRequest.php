@@ -30,6 +30,7 @@ class StoreRequest extends FormRequest
             'phone'            => 'required|unique:drivers,phone|numeric|digits_between:9,12',
             'national_id'      => 'nullable|string|max:20',
             'passport_number'  => 'nullable|string|max:50',
+            'ownership'        => 'nullable|in:company,external',
         ];
     }
 

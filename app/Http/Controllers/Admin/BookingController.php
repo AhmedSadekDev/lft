@@ -61,14 +61,17 @@ class BookingController extends Controller
             1 => '`superagent_specification_approved` = 1 AND `is_in_loading` = 1 AND `superagent_loading_approved` = 0',
             2 => '`superagent_loading_approved` = 1 AND `superagent_unloading_approved` = 0',
         ];
+        // Invoiced bookings are finished: they never count in an operational stage tab.
+        $notInvoicedSql = 'NOT EXISTS (SELECT 1 FROM `invoices` WHERE `invoices`.`booking_id` = `bookings`.`id`)';
+        [$clearanceSql, $clearanceBindings] = ShipmentWorkflow::bookingSql(ShipmentWorkflow::DASHBOARD_ONLY);
         $stageSelects = [];
-        $stageBindings = [];
+        $stageBindings = $clearanceBindings;
         foreach (ShipmentWorkflow::tabs() as $tab => [$workflows, $slot]) {
             if ($slot === 0) {
                 continue;
             }
             [$workflowSql, $workflowBindings] = ShipmentWorkflow::bookingSql($workflows);
-            $stageSelects[] = "COUNT(CASE WHEN {$workflowSql} AND EXISTS (
+            $stageSelects[] = "COUNT(CASE WHEN {$notInvoicedSql} AND {$workflowSql} AND EXISTS (
                     SELECT 1 FROM `booking_containers`
                     WHERE `booking_containers`.`booking_id` = `bookings`.`id` AND {$slotSql[$slot]}
                 ) THEN 1 END) as count_{$tab}";
@@ -77,7 +80,7 @@ class BookingController extends Controller
         $stageRow = (clone $query)->setEagerLoads([])
             ->selectRaw("
                 COUNT(*) as count_all,
-                COUNT(CASE WHEN EXISTS (
+                COUNT(CASE WHEN {$notInvoicedSql} AND COALESCE({$clearanceSql}, 0) = 0 AND EXISTS (
                     SELECT 1 FROM `booking_containers` 
                     WHERE `booking_containers`.`booking_id` = `bookings`.`id` 
                       AND (`status` = 0 OR (`status` = 1 AND `superagent_specification_approved` = 0))
@@ -90,8 +93,8 @@ class BookingController extends Controller
                     SELECT 1 FROM `booking_containers` 
                     WHERE `booking_containers`.`booking_id` = `bookings`.`id` 
                       AND `superagent_unloading_approved` = 1
-                ) THEN 1 END) as count_invoiced
-            ", $stageBindings)
+                ) OR {$clearanceSql} THEN 1 END) as count_invoiced
+            ", array_merge($stageBindings, $clearanceBindings))
             ->first();
 
         $stageCounts = [

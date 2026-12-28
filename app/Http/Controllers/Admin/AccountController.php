@@ -2329,31 +2329,6 @@ class AccountController extends Controller
     {
         $transactions = collect();
 
-        // إضافة الرصيد المرحّل
-        if ($carriedForwardBalance != 0) {
-            $startDate = Carbon::parse($fromDate)->subDay();
-            $transactions->push([
-                'date' => $startDate,
-                'type' => 'carried_forward',
-                'type_label' => 'رصيد مرحّل',
-                'previous_balance' => abs($carriedForwardBalance),
-                'service' => '',
-                'description' => 'رصيد مرحّل من الفترة السابقة',
-                'container_no' => '',
-                'departure' => '',
-                'destination' => '',
-                'aging' => '',
-                'value' => 0,
-                'custody' => 0,
-                'total1' => 0,
-                'total2' => 0,
-                'debit_credit' => $carriedForwardBalance >= 0 ? 'مدين' : 'دائن',
-                'running_total' => $carriedForwardBalance,
-                'running_balance' => $carriedForwardBalance,
-                'sort_tie' => 0,
-            ]);
-        }
-
         $deliveryPolicies = DeliveryPolicy::where('car_id', $car->id)
             ->whereBetween('created_at', [$fromDate, $toDate . ' 23:59:59'])
             ->with(['money_transfer', 'settled_money_transfer', 'booking_containers.departure', 'booking_containers.loading', 'booking_containers.aging', 'extraExpenses', 'payingCars'])
@@ -2400,9 +2375,11 @@ class AccountController extends Controller
                 } elseif ($firstContainer) {
                     $container = BookingContainer::with(['departure', 'loading', 'aging'])->find($firstContainer->id);
                 }
+                $extraValue = (float) $extraExpense->value;
                 $sortTie++;
                 $transactions->push([
-                    'date' => $extraExpense->created_at,
+                    // Same day as the trip, so the line stays under it instead of the day it was typed.
+                    'date' => $policy->created_at,
                     'type' => 'extra_expense',
                     'type_label' => 'مصروف إضافي',
                     'previous_balance' => 0,
@@ -2412,10 +2389,10 @@ class AccountController extends Controller
                     'departure' => $container && $container->departure ? $container->departure->title : '',
                     'destination' => $container && $container->loading ? $container->loading->title : '',
                     'aging' => $container && $container->aging ? $container->aging->title : '',
-                    'value' => 0,
+                    'value' => $extraValue,
                     'custody' => 0,
-                    'total1' => 0,
-                    'total2' => $extraExpense->value,
+                    'total1' => $extraValue,
+                    'total2' => $extraValue,
                     'debit_credit' => 'مدين',
                     'running_total' => 0,
                     'running_balance' => 0,

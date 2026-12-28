@@ -71,6 +71,9 @@
                             <th scope="col" style="width: 80px;">#</th>
                             <th scope="col">{{ __('admin.name') }}</th>
                             <th scope="col">{{ __('admin.phone') }}</th>
+                            @if($driversReady = \App\Support\FleetSchema::driversReady())
+                                <th scope="col">النوع</th>
+                            @endif
                             <th scope="col">{{ __('admin.national_id') }}</th>
                             <th scope="col">{{ __('admin.passport_number') }}</th>
                             <th scope="col">{{ __('admin.created_at') }}</th>
@@ -93,6 +96,15 @@
                                         <i class="fas fa-phone mr-1"></i>{{ $driver->phone }}
                                     </span>
                                 </td>
+                                @if($driversReady)
+                                    <td class="align-middle text-center">
+                                        @if($driver->isCompanyOwned())
+                                            <span class="badge badge-primary">سواق شركة</span>
+                                        @else
+                                            <span class="badge badge-light">سواق غريب</span>
+                                        @endif
+                                    </td>
+                                @endif
                                 <td class="align-middle text-center">
                                     <span class="text-muted">{{ $driver->national_id ?: '—' }}</span>
                                 </td>
@@ -125,7 +137,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center py-5">
+                                <td colspan="{{ $driversReady ? 8 : 7 }}" class="text-center py-5">
                                     <div class="text-muted">
                                         <i class="fas fa-user-tie fa-3x mb-3"></i>
                                         <p class="font-weight-bold">لا توجد سائقين</p>

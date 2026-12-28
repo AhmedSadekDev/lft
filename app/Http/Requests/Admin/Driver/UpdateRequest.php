@@ -30,6 +30,7 @@ class UpdateRequest extends FormRequest
             'phone'            => 'required|digits_between:9,12|numeric|unique:drivers,phone,'. $this->driver->id,
             'national_id'      => 'nullable|string|max:20',
             'passport_number'  => 'nullable|string|max:50',
+            'ownership'        => 'nullable|in:company,external',
         ];
     }
 

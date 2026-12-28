@@ -200,18 +200,20 @@ class DashbaordController extends Controller
 
         // 10. توزيع الحاويات حسب المرحلة — نفس شروط تبويبات الطلبات وبنفس أولوية Booking::stage_info
         // (فاتورة/تعتيق معتمد > تعتيق > تحميل > انتظار > تخصيص) حتى تُحسب كل حاوية في مرحلة واحدة.
+        [$clearanceSql, $clearanceBindings] = \App\Services\ShipmentWorkflow::bookingSql(\App\Services\ShipmentWorkflow::DASHBOARD_ONLY);
         $stageRows = BookingContainer::query()
             ->selectRaw("
                 CASE
                     WHEN `superagent_unloading_approved` = 1
-                      OR EXISTS (SELECT 1 FROM `invoices` WHERE `invoices`.`booking_id` = `booking_containers`.`booking_id`) THEN 'invoiced'
+                      OR EXISTS (SELECT 1 FROM `invoices` WHERE `invoices`.`booking_id` = `booking_containers`.`booking_id`)
+                      OR EXISTS (SELECT 1 FROM `bookings` WHERE `bookings`.`id` = `booking_containers`.`booking_id` AND {$clearanceSql}) THEN 'invoiced'
                     WHEN `superagent_loading_approved` = 1 THEN 'unloading'
                     WHEN `superagent_specification_approved` = 1 AND `is_in_loading` = 1 THEN 'loading'
                     WHEN `superagent_specification_approved` = 1 THEN 'waiting'
                     ELSE 'assigned'
                 END as stage,
                 COUNT(*) as cnt
-            ")
+            ", $clearanceBindings)
             ->groupBy('stage')
             ->pluck('cnt', 'stage');
 

@@ -246,10 +246,61 @@ class AgentVaultReturnAndCustodyTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $view = app(ExpenseController::class)->agent_expenses(new Request(), Agent::findOrFail(1));
+        $view = app(ExpenseController::class)->agent_expenses(
+            Request::create('/agent_expenses/1', 'GET', ['sort' => 'date']),
+            Agent::findOrFail(1)
+        );
         $rows = $view->getData()['allExpenses'];
 
         $this->assertSame([$approved->id, $pending->id], $rows->getCollection()->pluck('id')->all());
+    }
+
+    public function test_agent_expenses_default_view_shows_items_awaiting_review_first(): void
+    {
+        Schema::create('booking_services', fn (Blueprint $t) => $t->id());
+        Schema::create('services', fn (Blueprint $t) => $t->id());
+        Schema::create('images', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('imageable_id')->nullable();
+            $t->string('imageable_type')->nullable();
+            $t->string('image')->nullable();
+            $t->timestamps();
+        });
+
+        $pending = MoneyTransfer::create([
+            'value' => 2000,
+            'type' => MoneyTransfer::vaultReturnPending,
+            'transferer_type' => Agent::class,
+            'transferer_id' => 1,
+            'created_at' => now()->subDays(2),
+            'updated_at' => now()->subDays(2),
+        ]);
+        $approved = MoneyTransfer::create([
+            'value' => 1000,
+            'type' => MoneyTransfer::vaultReturnApproved,
+            'transferer_type' => Agent::class,
+            'transferer_id' => 1,
+            'created_at' => now()->subDays(3),
+            'updated_at' => now()->subDays(3),
+        ]);
+        $awaitingId = DB::table('agent_expenses')->insertGetId([
+            'agent_id' => 1,
+            'value' => '300',
+            'admin_approval' => 0,
+            'version' => 1,
+            'created_at' => now()->subDay(),
+            'updated_at' => now()->subDay(),
+        ]);
+
+        $data = app(ExpenseController::class)->agent_expenses(new Request(), Agent::findOrFail(1))->getData();
+        $rows = $data['allExpenses']->getCollection();
+
+        $this->assertSame('review', $data['sort']);
+        $this->assertSame($pending->id, $rows[0]->id);
+        $this->assertInstanceOf(\App\Models\MoneyTransfer::class, $rows[0]);
+        $this->assertSame($awaitingId, $rows[1]->id);
+        $this->assertInstanceOf(\App\Models\AgentExpense::class, $rows[1]);
+        $this->assertSame($approved->id, $rows[2]->id);
     }
 
     public function test_agent_expenses_day_filter_shows_balance_before_that_day(): void

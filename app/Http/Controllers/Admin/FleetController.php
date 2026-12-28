@@ -34,7 +34,7 @@ class FleetController extends Controller
             return $next($request);
         })->only([
             'purchase', 'issue', 'storeMaintenance', 'storeTrip', 'storeDriverEntry',
-            'markCompanyCars', 'updateTrip', 'destroyTrip', 'updateMaintenance', 'destroyMaintenance',
+            'markCompanyCars', 'markCompanyDrivers', 'updateTrip', 'destroyTrip', 'updateMaintenance', 'destroyMaintenance',
             'updateDriverEntry', 'destroyDriverEntry', 'destroyIssue', 'destroyBatch',
         ]);
     }
@@ -46,14 +46,11 @@ class FleetController extends Controller
         }
 
         $cars = Car::query()->companyOwned()->orderBy('car_number')->get();
-        $unmarked = Car::query()->where(function ($q) {
-            $q->whereNull('ownership')->orWhere('ownership', '!=', Car::OWNERSHIP_COMPANY);
-        })->orderBy('car_number')->get();
         $month = now()->format('Y-m');
         [$from, $to] = $reports->monthBounds($month);
         $report = $reports->carPeriod(null, $from, $to);
 
-        return view('admin.fleet.index', compact('cars', 'unmarked', 'report', 'month'));
+        return view('admin.fleet.index', compact('cars', 'report', 'month'));
     }
 
     public function markCompanyCars(Request $request)
@@ -79,11 +76,16 @@ class FleetController extends Controller
         $month = request('month', now()->format('Y-m'));
         [$from, $to] = $reports->monthBounds($month);
         $row = $reports->carRow($car, $from, $to);
-        $drivers = Driver::query()->orderBy('name')->get(['id', 'name']);
         $maintenances = FleetMaintenance::query()->where('car_id', $car->id)->with('driver')->whereBetween('maintained_at', [$from, $to])->orderByDesc('maintained_at')->orderByDesc('id')->get();
         $issues = FleetStockIssue::query()->where('car_id', $car->id)->whereBetween('issued_at', [$from, $to])->orderByDesc('issued_at')->orderByDesc('id')->get();
         $trips = FleetTrip::query()->where('car_id', $car->id)->with(['driver', 'entries'])->whereBetween('trip_date', [$from, $to])->orderByDesc('trip_date')->orderByDesc('id')->get();
         $entries = FleetDriverEntry::query()->where('car_id', $car->id)->with('driver')->whereBetween('entry_date', [$from, $to])->orderByDesc('entry_date')->orderByDesc('id')->get();
+        // Edit forms keep the driver already recorded on a movement even if he is not a company driver.
+        $usedDriverIds = $maintenances->pluck('driver_id')->merge($trips->pluck('driver_id'))->merge($entries->pluck('driver_id'))->filter()->unique()->values();
+        $drivers = Driver::query()
+            ->when(FleetSchema::driversReady(), fn ($q) => $q->where(fn ($w) => $w->companyOwned()->orWhereIn('id', $usedDriverIds)))
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
         return view('admin.fleet.car', compact('car', 'row', 'month', 'drivers', 'maintenances', 'issues', 'trips', 'entries'));
     }
@@ -287,10 +289,33 @@ class FleetController extends Controller
             return $redirect;
         }
 
-        $drivers = Driver::query()->orderBy('name')->get(['id', 'name', 'phone']);
-        $balances = $drivers->mapWithKeys(fn (Driver $driver) => [$driver->id => $reports->driverBalance($driver->id)]);
+        $driversReady = FleetSchema::driversReady();
+        $allDrivers = Driver::query()->orderBy('name')->get($driversReady ? ['id', 'name', 'phone', 'ownership'] : ['id', 'name', 'phone']);
+        $balances = $allDrivers->mapWithKeys(fn (Driver $driver) => [$driver->id => $reports->driverBalance($driver->id)]);
 
-        return view('admin.fleet.drivers', compact('drivers', 'balances'));
+        // An outside driver who still holds fleet money stays listed so no balance is hidden.
+        $drivers = $driversReady
+            ? $allDrivers->filter(fn (Driver $driver) => $driver->isCompanyOwned() || abs((float) ($balances[$driver->id] ?? 0)) >= 0.01)->values()
+            : $allDrivers;
+        $unmarkedDrivers = $driversReady
+            ? $allDrivers->reject(fn (Driver $driver) => $driver->isCompanyOwned())->values()
+            : collect();
+
+        return view('admin.fleet.drivers', compact('drivers', 'balances', 'driversReady', 'unmarkedDrivers'));
+    }
+
+    public function markCompanyDrivers(Request $request)
+    {
+        $this->ensureReady();
+        abort_unless(FleetSchema::driversReady(), 422, 'شغّل ملف SQL نوع السواق الأول');
+        $data = $request->validate([
+            'driver_ids' => 'required|array|min:1',
+            'driver_ids.*' => 'integer|exists:drivers,id',
+        ]);
+
+        Driver::query()->whereIn('id', $data['driver_ids'])->update(['ownership' => Driver::OWNERSHIP_COMPANY]);
+
+        return back()->with('success', 'تم تعليم السواقين كسواقين شركة');
     }
 
     public function driver(Driver $driver, FleetReportService $reports)

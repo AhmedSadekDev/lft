@@ -288,7 +288,7 @@
                                         <li class="menu-item menu-item-submenu" aria-haspopup="true"
                                             data-menu-toggle="hover">
                                             <a href="{{ route('fleet.index') }}" class="menu-link">
-                                                <span class="menu-text">أصول السيارات</span>
+                                                <span class="menu-text">أسطول السيارات</span>
                                             </a>
                                         </li>
                                     @endif

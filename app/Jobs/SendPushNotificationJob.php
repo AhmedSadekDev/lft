@@ -60,12 +60,8 @@ class SendPushNotificationJob implements ShouldQueue
      */
     public function handle(): bool
     {
-        // 1. Guard against empty token — permanent failure, do not retry
-        if (empty($this->token)) {
-            Log::warning('SendPushNotificationJob: Skipped due to empty device token', [
-                'title' => $this->title,
-                'eventId' => $this->eventId,
-            ]);
+        // 1. Empty or FCM-unregistered tokens can never be delivered — skip quietly, do not retry
+        if (! self::isDeliverable($this->token)) {
             return false;
         }
 
@@ -92,6 +88,9 @@ class SendPushNotificationJob implements ShouldQueue
                 // Check for permanent client errors where retrying is futile
                 $permanentErrors = ['UNREGISTERED', 'INVALID_ARGUMENT', 'NOT_FOUND', 'PERMISSION_DENIED'];
                 if (in_array($errorCode, $permanentErrors, true)) {
+                    if (in_array($errorCode, ['UNREGISTERED', 'NOT_FOUND'], true)) {
+                        Cache::put(self::deadTokenKey($this->token), true, now()->addDays(30));
+                    }
                     Log::warning('SendPushNotificationJob: Permanent FCM rejection, will not retry', [
                         'code' => $errorCode,
                         'message' => $errorMessage,
@@ -155,6 +154,18 @@ class SendPushNotificationJob implements ShouldQueue
 
             return false;
         }
+    }
+
+    public static function isDeliverable(string $token): bool
+    {
+        $token = trim($token);
+
+        return $token !== '' && ! Cache::has(self::deadTokenKey($token));
+    }
+
+    private static function deadTokenKey(string $token): string
+    {
+        return 'fcm_dead_token_' . md5(trim($token));
     }
 
     private function isPermanentCredentialError(\Throwable $e): bool

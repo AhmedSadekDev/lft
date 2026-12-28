@@ -48,7 +48,6 @@
             position: relative;
         }
         .search-input-group .form-control {
-            padding-right: 40px;
             background-color: var(--surface-secondary);
             border-color: var(--border);
             color: var(--text-primary);
@@ -56,13 +55,6 @@
         .search-input-group .form-control:focus {
             background-color: var(--surface);
             border-color: var(--primary);
-        }
-        .search-input-group .search-icon {
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--text-muted);
         }
         .filter-badge {
             display: inline-block;
@@ -349,7 +341,6 @@
                                 <input type="text" name="search" class="form-control"
                                         value="{{ request('search') }}"
                                         placeholder="رقم حجز / حاوية / فاتورة / اسم شركة...">
-                                <i class="fas fa-search search-icon"></i>
                             </div>
                         </div>
 

@@ -3,6 +3,13 @@
     <div class="container-fluid lft-simple-page">
         @include('layouts.includes.breadcrumb', ['page' => __('main.banks')])
 
+        @if (session('success'))
+            <div class="alert alert-success">{{ session('success') }}</div>
+        @endif
+        @if ($errors->any())
+            <div class="alert alert-danger">{{ $errors->first() }}</div>
+        @endif
+
         @if (!empty($schemaReady) && auth()->user()->hasPermissionTo('banks.create'))
             <div class="card card-custom gutter-b">
                 <div class="card-body">
@@ -134,12 +141,21 @@
                 </div>
             </div>
             <div class="card-body">
-                <table class="table table-responsive-xl" id="table">
+                @if (!empty($schemaReady) && $banks->isNotEmpty())
+                    <div class="alert alert-light mb-4">
+                        لو البنك القديم هو نفس حساب من الحسابات الجديدة، اختاره من «دمج في حساب».
+                        البنك القديم هيفضل بحركاته ورصيده، وياخد رقم الحساب والآيبان والعملة من الحساب الجديد، والحساب الجديد يتشال.
+                    </div>
+                @endif
+                <table class="table table-responsive-xl no-datatable" id="table">
                     <thead class="thead-light">
                         <tr>
                             <th scope="col">#</th>
                             <th scope="col">اسم البنك</th>
                             <th scope="col">{{ __('main.balance') }}</th>
+                            @if (!empty($schemaReady))
+                                <th scope="col">دمج في حساب</th>
+                            @endif
                             <th scope="col">الاجراءات</th>
                         </tr>
                     </thead>
@@ -152,7 +168,29 @@
                                         {{ $bank->name }}
                                     </a>
                                 </td>
-                                <td>{{ $bank->amount }}</td>
+                                <td>
+                                    {{ number_format((float) $bank->amount, 2) }}
+                                    @if ((float) ($bank->amount_usd ?? 0) != 0)
+                                        <div class="text-muted">{{ number_format((float) $bank->amount_usd, 2) }} $</div>
+                                    @endif
+                                </td>
+                                @if (!empty($schemaReady))
+                                    <td style="min-width: 320px;">
+                                        @if (auth()->user()->hasPermissionTo('banks.update') && ($mergeTargets ?? collect())->isNotEmpty())
+                                            <form method="POST" action="{{ route('banks.merge', $bank) }}" class="d-flex" style="gap: 6px;"
+                                                  onsubmit="return confirm('دمج الحساب الجديد في «{{ addslashes($bank->name) }}»؟ البنك القديم هيفضل بحركاته، والحساب الجديد هيتشال.');">
+                                                @csrf
+                                                <select name="account_id" class="form-control form-control-sm" required>
+                                                    <option value="">اختر الحساب الجديد</option>
+                                                    @foreach ($mergeTargets as $target)
+                                                        <option value="{{ $target->id }}">{{ $target->displayName() }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <button type="submit" class="btn btn-sm btn-light-primary font-weight-bolder">دمج</button>
+                                            </form>
+                                        @endif
+                                    </td>
+                                @endif
                                 <td>
                                     @if (auth()->user()->hasPermissionTo('banks.update'))
                                         <a href="{{ route('banks.edit', $bank->id) }}" class="btn btn-icon btn-light btn-hover-primary btn-sm mx-3">
@@ -168,7 +206,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="text-muted">لا توجد حسابات في هذا القسم.</td>
+                                <td colspan="{{ !empty($schemaReady) ? 5 : 4 }}" class="text-muted">لا توجد حسابات في هذا القسم.</td>
                             </tr>
                         @endforelse
                     </tbody>

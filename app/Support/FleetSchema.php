@@ -13,6 +13,11 @@ class FleetSchema
             && Schema::hasColumn('cars', 'odometer');
     }
 
+    public static function driversReady(): bool
+    {
+        return Schema::hasColumn('drivers', 'ownership');
+    }
+
     public static function ready(): bool
     {
         return self::carsReady()
