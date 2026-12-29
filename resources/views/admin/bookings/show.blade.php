@@ -488,6 +488,7 @@
                                 <tr>
                                     <th>#</th>
                                     <th>{{ __('main.container') }}</th>
+                                    <th>المندوب كاتب البوليصة</th>
                                     <th>{{ __('admin.departure') }}</th>
                                     <th>{{ __('admin.loading') }}</th>
                                     <th>{{ __('admin.aging') }}</th>
@@ -506,6 +507,7 @@
                                                 {{ $policy->booking_containers->first()->container_no ?? __('main.container_not_written_yet') }}
                                             </span>
                                         </td>
+                                        <td>{{ $policy->creatorAgent()?->name ?? '—' }}</td>
                                         <td>{{ $policy->booking_containers->first()->departure->title ?? __('main.not_found') }}</td>
                                         <td>{{ $policy->booking_containers->first()->loading->title ?? __('main.not_found') }}</td>
                                         <td>{{ $policy->booking_containers->first()->aging->title ?? __('main.not_found') }}</td>

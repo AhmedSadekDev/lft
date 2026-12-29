@@ -18,6 +18,7 @@
                 <thead class="thead-light">
                     <tr>
                         <th scope="col">#</th>
+                        <th scope="col">المندوب كاتب البوليصة</th>
                         <th scope="col">{{ __('main.drivers') }}</th>
                         <th scope="col">{{ __('admin.value') }}</th>
                         <th scope="col">{{ __('admin.custody_usd') }}</th>
@@ -32,6 +33,7 @@
                     <tr>
                             <th scope="row">{{$allExpense->id}}</th>
 
+                            <td>{{ $allExpense->creatorAgent()?->name ?? '—' }}</td>
                             <td>{{ $allExpense->driver->name ?? "" }}</td>
                             <td>{{ $allExpense->money_transfer->value ?? "" }}</td>
                             <td>

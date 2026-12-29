@@ -226,6 +226,54 @@ class FleetAssetsModuleTest extends TestCase
         $this->assertTrue($outside->fresh()->isCompanyOwned());
     }
 
+    public function test_every_fleet_page_exports_to_excel_and_pdf(): void
+    {
+        $car = Car::create(['car_number' => '4293 ج ى ا', 'ownership' => 'company', 'odometer' => 120000]);
+        $driver = Driver::create(['name' => 'تامر خالد', 'phone' => '01000000001', 'ownership' => 'company']);
+        $month = now()->format('Y-m');
+        $day = $month.'-01';
+        \App\Models\FleetTrip::create(['car_id' => $car->id, 'driver_id' => $driver->id, 'trip_date' => $day, 'kind' => 'other', 'destination' => 'العاشر', 'trip_amount' => 5000]);
+        \App\Models\FleetMaintenance::create(['car_id' => $car->id, 'maintained_at' => $day, 'title' => 'زيت', 'cost' => 800]);
+        FleetDriverEntry::create(['driver_id' => $driver->id, 'car_id' => $car->id, 'entry_date' => $day, 'kind' => 'custody', 'amount' => 1000]);
+        DB::table('delivery_policies')->insert(['car_id' => $car->id, 'driver_id' => $driver->id, 'date' => $day, 'cost' => 3000, 'created_at' => now()]);
+        $stock = app(FleetStockService::class);
+        $stock->purchase(['part_name' => 'كاوتش', 'quantity' => 4, 'unit_cost' => 100, 'purchased_at' => $day], 1);
+        $stock->issueToCar(['part_name' => 'كاوتش', 'car_id' => $car->id, 'quantity' => 1, 'issued_at' => $day], 1);
+
+        $controller = app(\App\Http\Controllers\Admin\FleetController::class);
+        $reports = app(FleetReportService::class);
+        $exports = app(\App\Services\FleetExportService::class);
+        $request = \Illuminate\Http\Request::create('/', 'GET', ['month' => $month]);
+        $this->app->instance('request', $request);
+
+        $document = $exports->car($controller->car($car, $reports)->getData());
+        $this->assertSame([8000.0, 0.0, 800.0, 100.0, 7100.0], $document['sections'][0]['rows'][0]);
+
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($controller->driversExport('excel', $reports, $exports)->getFile()->getPathname());
+        $this->assertSame('01000000001', $book->getSheet(0)->getCell('B5')->getValue());
+
+        foreach (['excel', 'pdf'] as $format) {
+            $responses = [
+                $controller->indexExport($format, $reports, $exports),
+                $controller->carExport($car, $format, $reports, $exports),
+                $controller->garageExport($format, $stock, $exports),
+                $controller->driversExport($format, $reports, $exports),
+                $controller->driverExport($driver, $format, $reports, $exports),
+                $format === 'excel' ? $controller->reportExcel($request, $reports, $exports) : $controller->reportPdf($request, $reports, $exports),
+            ];
+            foreach ($responses as $response) {
+                $this->assertSame(200, $response->getStatusCode());
+                if ($format === 'pdf') {
+                    $this->assertStringStartsWith('%PDF', $response->getContent());
+                } else {
+                    $this->assertGreaterThan(0, \PhpOffice\PhpSpreadsheet\IOFactory::load($response->getFile()->getPathname())->getSheetCount());
+                }
+            }
+        }
+
+        $this->assertStringContainsString('/fleet/cars/'.$car->id.'/export/pdf?month='.$month, route('fleet.car.export', ['car' => $car, 'month' => $month, 'format' => 'pdf']));
+    }
+
     public function test_part_names_match_after_arabic_letter_variants(): void
     {
         $car = Car::create(['car_number' => '101', 'ownership' => 'company']);

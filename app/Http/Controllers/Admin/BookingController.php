@@ -296,7 +296,7 @@ class BookingController extends Controller
             'citiesAndRegions'  => CitiesAndRegions::pluck('title', 'id'),
             'deliveryPolices'   => DeliveryPolicy::whereHas('booking_containers', function($container) use($booking) {
                 $container->where('booking_id', $booking->id);
-            })->get(),
+            })->with('money_transfer.agent:id,name')->get(),
             // Reefer bookings only: sheet fields + 11-stage timeline per truck.
             'reeferPanels'      => app(\App\Services\ReeferOrderService::class)->panelsForBooking($booking),
         ];
@@ -779,7 +779,7 @@ class BookingController extends Controller
 
     public function booking_container_policies(BookingContainer $booking)
     {
-        $booking->loadMissing('delivery_policies.images');
+        $booking->loadMissing(['delivery_policies.images', 'delivery_policies.money_transfer.agent:id,name']);
 
         $input = [
             'booking'      => $booking,

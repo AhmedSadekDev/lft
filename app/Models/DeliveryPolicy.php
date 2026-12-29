@@ -72,6 +72,16 @@ class DeliveryPolicy extends Model
     {
         return $this->hasOne(MoneyTransfer::class)->whereType(4);
     }
+    /** The agent who wrote the policy from the app, recorded on its custody transfer. */
+    public function creatorAgent(): ?Agent
+    {
+        $transfer = $this->money_transfer;
+        if (! $transfer || $transfer->transferer_type !== Agent::class || ! $transfer->transferer_id) {
+            return null;
+        }
+
+        return $transfer->agent;
+    }
     public function getCreatedAtAttribute($value)
     {
         return date('Y-m-d', strtotime($value));

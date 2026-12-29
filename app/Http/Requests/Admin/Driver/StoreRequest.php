@@ -8,6 +8,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 
 class StoreRequest extends FormRequest
 {
+    use ValidatesExtraPhones;
+
     /**
      * Determine if the user is authorized to make this request.
      *
@@ -31,7 +33,7 @@ class StoreRequest extends FormRequest
             'national_id'      => 'nullable|string|max:20',
             'passport_number'  => 'nullable|string|max:50',
             'ownership'        => 'nullable|in:company,external',
-        ];
+        ] + $this->extraPhoneRules();
     }
 
     /**
@@ -43,6 +45,8 @@ class StoreRequest extends FormRequest
     {
         return [
             'phone'            => __('admin.phone'),
+            'extra_phones'     => 'أرقام الهاتف الإضافية',
+            'extra_phones.*'   => 'رقم الهاتف الإضافي',
             'name'             => __('admin.name'),
             'national_id'      => __('admin.national_id'),
             'passport_number'  => __('admin.passport_number'),

@@ -150,7 +150,7 @@
                             @forelse($item->delivery_policies as $policy)
                                 <div class="driver-info">
                                     <div class="driver-name">{{ $policy->driver?->name ?? '-' }}</div>
-                                    <div class="driver-phone">{{ $policy->driver?->phone ?? '-' }}</div>
+                                    <div class="driver-phone">{{ $policy->driver?->phone !== null ? $policy->driver->phonesText() : '-' }}</div>
                                 </div>
                             @empty
                                 -

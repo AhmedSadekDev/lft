@@ -27,6 +27,7 @@
                 @endif
                 @if($policy)
                     <div><strong>البوليصة:</strong> #{{ $policy->id }} — {{ $policy->driver?->name }} / {{ $policy->car?->car_number }}</div>
+                    <div><strong>المندوب كاتب البوليصة:</strong> {{ $policy->creatorAgent()?->name ?? '—' }}</div>
                 @endif
                 @if($container && $container->booking && \App\Services\ShipmentWorkflow::of($container->booking) === \App\Services\ShipmentWorkflow::REEFER)
                     <div><a href="{{ route('bookings.show', $container->booking_id) }}#reefer-container-{{ $container->id }}">بيانات البراد ومساره</a></div>

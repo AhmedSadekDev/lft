@@ -23,7 +23,7 @@ class ContainerStageService
         return $this->forAssignmentStage(BookingContainerAgent::where('booking_container_id', $containerId), $type);
     }
 
-    private function forAssignmentStage($query, int $type)
+    public function forAssignmentStage($query, int $type)
     {
         // Legacy rows use the assignment's own approval snapshot, just like the migration.
         return $query->where(function ($q) use ($type) {

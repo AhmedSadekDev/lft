@@ -90,7 +90,7 @@ class BookingContainerDetails implements FromCollection, WithHeadings, ShouldAut
                     'sail_of_number' => $item->sail_of_number,
                     'car' => optional(optional($firstPolicy)->car)->car_number ?? '',
                     'drive' => optional(optional($firstPolicy)->driver)->name ?? '',
-                    'drive_phone' => optional(optional($firstPolicy)->driver)->phone ?? '',
+                    'drive_phone' => $firstPolicy?->driver?->phonesText() ?? '',
                     // خروج: ميناء الخروج (departure title)
                     'departure' => $item->departure ? $item->departure->title : null,
                     // تاريخ الخروج من أول بوليصة

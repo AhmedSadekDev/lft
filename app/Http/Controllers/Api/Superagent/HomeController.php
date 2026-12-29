@@ -6,27 +6,27 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Agent\YardResource;
 use App\Http\Resources\Api\Superagent\ShippingAgentResource;
 use App\Models\Booking;
-use App\Models\BookingContainerAgent;
-use App\Models\DailyBookingContainer;
+use App\Models\BookingContainer;
 use App\Models\shippingAgent;
 use App\Models\Yard;
+use App\Services\ContainerStageService;
+use App\Services\ShipmentWorkflow;
+use Illuminate\Support\Facades\DB;
 
 class HomeController extends Controller
 {
     /**
-     * Super home dashboard: daily stage cards (تخصيص / تحميل / تعتيق) + active yards.
+     * Super home dashboard: stage cards (تخصيص / تحميل / تعتيق) + active yards.
      *
      * GET /api/superagent/fetch_home
      */
     public function fetch_home()
     {
         try {
-            $superagentId = auth()->guard('superagent')->id();
-
             $data = [
-                'specification' => $this->stageStats($superagentId, 0),
-                'loading' => $this->stageStats($superagentId, 1),
-                'unloading' => $this->stageStats($superagentId, 2),
+                'specification' => $this->stageStats(0),
+                'loading' => $this->stageStats(1),
+                'unloading' => $this->stageStats(2),
             ];
 
             $activeYards = Yard::query()
@@ -65,39 +65,40 @@ class HomeController extends Controller
     /**
      * @return array{daily: int, assigned: int, finished: int, completed: int, percent: int}
      */
-    private function stageStats(int $superagentId, int $status): array
+    private function stageStats(int $status): array
     {
-        $rows = DailyBookingContainer::query()
-            ->where('superagent_id', $superagentId)
-            ->where('booking_container_status', $status)
-            ->whereDate('created_at', now())
-            ->with('booking_container')
-            ->get();
+        $name = ContainerStageService::NAMES[$status];
 
-        $containerIds = $rows->pluck('booking_container_id')->filter()->unique()->values();
-        $assignedIds = $containerIds->isEmpty()
-            ? collect()
-            : BookingContainerAgent::query()
-                ->whereIn('booking_container_id', $containerIds)
-                ->pluck('booking_container_id')
-                ->unique();
+        // Same containers as the matching stage list in the superagent app.
+        $containers = BookingContainer::query()->withoutInvoicedBooking();
+        ShipmentWorkflow::constrainContainers($containers, $name);
 
-        $assigned = 0;
-        $finished = 0;
+        $assignment = app(ContainerStageService::class)->forAssignmentStage(
+            DB::table('booking_container_agents')
+                ->selectRaw('1')
+                ->whereColumn('booking_container_agents.booking_container_id', 'booking_containers.id'),
+            $status
+        );
 
-        foreach ($rows as $daily) {
-            if ($assignedIds->contains($daily->booking_container_id)) {
-                $assigned++;
-            }
-            // Completed when the live container status has moved past this daily stage.
-            if ($daily->booking_container
-                && (int) $daily->booking_container_status !== (int) $daily->booking_container->status
-            ) {
-                $finished++;
-            }
-        }
+        // Same completion rule as BookingContainer::isStageCompleted().
+        $totals = $containers->toBase()
+            ->selectRaw('COUNT(*) AS daily')
+            ->selectRaw(
+                'COALESCE(SUM(CASE WHEN EXISTS ('.$assignment->toSql().') THEN 1 ELSE 0 END), 0) AS assigned',
+                $assignment->getBindings()
+            )
+            ->selectRaw(
+                "COALESCE(SUM(CASE WHEN booking_containers.{$name}_completed_at IS NOT NULL"
+                .' OR booking_containers.status >= ?'
+                ." OR booking_containers.superagent_{$name}_approved = 1"
+                .' THEN 1 ELSE 0 END), 0) AS finished',
+                [$status + 1]
+            )
+            ->first();
 
-        $daily = $rows->count();
+        $daily = (int) ($totals->daily ?? 0);
+        $assigned = (int) ($totals->assigned ?? 0);
+        $finished = (int) ($totals->finished ?? 0);
 
         return [
             'daily' => $daily,

@@ -95,6 +95,11 @@
                                     <span class="text-muted">
                                         <i class="fas fa-phone mr-1"></i>{{ $driver->phone }}
                                     </span>
+                                    @foreach($driver->extraPhones() as $extraPhone)
+                                        <span class="text-muted d-block">
+                                            <i class="fas fa-phone mr-1"></i>{{ $extraPhone }}
+                                        </span>
+                                    @endforeach
                                 </td>
                                 @if($driversReady)
                                     <td class="align-middle text-center">

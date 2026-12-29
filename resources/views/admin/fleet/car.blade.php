@@ -16,6 +16,7 @@
             <div>
                 <h3 class="mb-1">{{ $car->fleetLabel() }}</h3>
                 <div class="text-muted">عداد حالي: {{ $car->odometer ? number_format($car->odometer) : 'غير مسجّل' }}</div>
+                @include('admin.fleet.partials.export', ['route' => 'fleet.car.export', 'params' => ['car' => $car, 'month' => $month], 'class' => 'mt-3'])
             </div>
             <form method="GET" class="form-inline">
                 <input type="month" name="month" value="{{ $month }}" class="form-control mr-2">

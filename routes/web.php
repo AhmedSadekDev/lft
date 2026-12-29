@@ -515,6 +515,12 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     // ----------------- cars -----------------
     Route::resource('cars', CarController::class);
     Route::get('fleet', [FleetController::class, 'index'])->name('fleet.index');
+    Route::get('fleet/export/{format}', [FleetController::class, 'indexExport'])->whereIn('format', ['excel', 'pdf'])->name('fleet.export');
+    Route::get('fleet/garage/export/{format}', [FleetController::class, 'garageExport'])->whereIn('format', ['excel', 'pdf'])->name('fleet.garage.export');
+    Route::get('fleet/drivers/export/{format}', [FleetController::class, 'driversExport'])->whereIn('format', ['excel', 'pdf'])->name('fleet.drivers.export');
+    Route::get('fleet/drivers/{driver}/export/{format}', [FleetController::class, 'driverExport'])->whereIn('format', ['excel', 'pdf'])->name('fleet.driver.export');
+    Route::get('fleet/cars/{car}/export/{format}', [FleetController::class, 'carExport'])->whereIn('format', ['excel', 'pdf'])->name('fleet.car.export');
+    Route::get('fleet/report/pdf', [FleetController::class, 'reportPdf'])->name('fleet.report.pdf');
     Route::get('fleet/garage', [FleetController::class, 'garage'])->name('fleet.garage');
     Route::post('fleet/garage/purchase', [FleetController::class, 'purchase'])->name('fleet.garage.purchase');
     Route::post('fleet/garage/issue', [FleetController::class, 'issue'])->name('fleet.garage.issue');

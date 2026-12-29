@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Exports\FleetPeriodExport;
 use App\Http\Controllers\Controller;
 use App\Models\Car;
 use App\Models\Driver;
@@ -11,13 +10,13 @@ use App\Models\FleetMaintenance;
 use App\Models\FleetStockBatch;
 use App\Models\FleetStockIssue;
 use App\Models\FleetTrip;
+use App\Services\FleetExportService;
 use App\Services\FleetReportService;
 use App\Services\FleetStockService;
 use App\Support\FleetSchema;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Maatwebsite\Excel\Facades\Excel;
 
 class FleetController extends Controller
 {
@@ -290,7 +289,11 @@ class FleetController extends Controller
         }
 
         $driversReady = FleetSchema::driversReady();
-        $allDrivers = Driver::query()->orderBy('name')->get($driversReady ? ['id', 'name', 'phone', 'ownership'] : ['id', 'name', 'phone']);
+        $driverColumns = $driversReady ? ['id', 'name', 'phone', 'ownership'] : ['id', 'name', 'phone'];
+        if (Driver::extraPhonesReady()) {
+            $driverColumns[] = 'extra_phones';
+        }
+        $allDrivers = Driver::query()->orderBy('name')->get($driverColumns);
         $balances = $allDrivers->mapWithKeys(fn (Driver $driver) => [$driver->id => $reports->driverBalance($driver->id)]);
 
         // An outside driver who still holds fleet money stays listed so no balance is hidden.
@@ -400,13 +403,58 @@ class FleetController extends Controller
         return view('admin.fleet.report', compact('report', 'cars', 'label', 'carId', 'from', 'to'));
     }
 
-    public function reportExcel(Request $request, FleetReportService $reports)
+    public function reportExcel(Request $request, FleetReportService $reports, FleetExportService $exports)
+    {
+        return $this->reportExport($request, 'excel', $reports, $exports);
+    }
+
+    public function reportPdf(Request $request, FleetReportService $reports, FleetExportService $exports)
+    {
+        return $this->reportExport($request, 'pdf', $reports, $exports);
+    }
+
+    public function indexExport(string $format, FleetReportService $reports, FleetExportService $exports)
+    {
+        $this->ensureReady();
+
+        return $exports->download($exports->fleet($this->index($reports)->getData()), $format);
+    }
+
+    public function carExport(Car $car, string $format, FleetReportService $reports, FleetExportService $exports)
+    {
+        $this->ensureReady();
+
+        return $exports->download($exports->car($this->car($car, $reports)->getData()), $format);
+    }
+
+    public function garageExport(string $format, FleetStockService $stock, FleetExportService $exports)
+    {
+        $this->ensureReady();
+        $issues = FleetStockIssue::query()->with('car')->orderByDesc('issued_at')->orderByDesc('id')->get();
+
+        return $exports->download($exports->garage($this->garage($stock)->getData(), $issues), $format);
+    }
+
+    public function driversExport(string $format, FleetReportService $reports, FleetExportService $exports)
+    {
+        $this->ensureReady();
+
+        return $exports->download($exports->drivers($this->drivers($reports)->getData()), $format);
+    }
+
+    public function driverExport(Driver $driver, string $format, FleetReportService $reports, FleetExportService $exports)
+    {
+        $this->ensureReady();
+
+        return $exports->download($exports->driver($this->driver($driver, $reports)->getData()), $format);
+    }
+
+    private function reportExport(Request $request, string $format, FleetReportService $reports, FleetExportService $exports)
     {
         $this->ensureReady();
         [$from, $to, $label, $carId] = $this->reportPeriod($request, $reports);
-        $report = $reports->carPeriod($carId, $from, $to);
 
-        return Excel::download(new FleetPeriodExport($report), 'fleet-' . $from . '-' . $to . '.xlsx');
+        return $exports->download($exports->report($reports->carPeriod($carId, $from, $to), $label), $format);
     }
 
     private function validatedMaintenance(Request $request): array

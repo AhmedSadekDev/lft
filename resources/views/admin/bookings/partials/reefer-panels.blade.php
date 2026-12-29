@@ -60,6 +60,9 @@
                     <div class="col-md-3 mb-2"><strong>العربية:</strong> {{ $info['car_number'] ?: '—' }}</div>
                     <div class="col-md-3 mb-2"><strong>عهدة EGP:</strong> {{ $policy ? number_format((float) $info['custody_egp'], 2) : '—' }}</div>
                     <div class="col-md-3 mb-2"><strong>عهدة USD:</strong> {{ $info['custody_usd'] !== null ? '$'.number_format($info['custody_usd'], 2) : '—' }}</div>
+                    @if ($policy)
+                        <div class="col-md-3 mb-2"><strong>المندوب كاتب البوليصة:</strong> {{ $policy->creatorAgent()?->name ?? '—' }}</div>
+                    @endif
                     @if ($policy && $canManageReefer && (int) $policy->is_settled !== 1 && auth()->user()->hasPermissionTo('bookings.update'))
                         <div class="col-md-3 mb-2">
                             <a href="{{ route('bookings.delivery_policy_edit', ['deliveryPolicy' => $policy->id, 'return' => 'booking']) }}" class="btn btn-sm btn-light-warning">تعديل البوليصة والعهدة</a>

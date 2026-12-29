@@ -173,6 +173,7 @@ use App\Models\BookingContainer;
                         <tr>
                             <th scope="col">#</th>
                             <th scope="col">{{ __('admin.container_no') }}</th>
+                            <th scope="col">المندوب كاتب البوليصة</th>
                             <th scope="col">تاريخ النقلة</th>
                             <th scope="col">{{ __('admin.costing') }}</th>
                             <th scope="col">{{ __('admin.financial_custody') }}</th>
@@ -212,6 +213,7 @@ use App\Models\BookingContainer;
                             <tr>
                                 <th scope="row">{{ $shipment->id }}</th>
                                 <td><a href="{{ route('bookings.show', $booking_id ?? 1) }}">{{ $containerNumbers }}</a></td>
+                                <td>{{ $shipment->creatorAgent()?->name ?? '—' }}</td>
                                 <td>{{ $shipment->date ?? '' }}</td>
                                 <td>{{ $cost }}</td>
                                 <td>

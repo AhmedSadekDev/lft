@@ -4,11 +4,40 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class Driver extends Model
 {
     use HasFactory;
     protected $guarded = [];
+
+    protected $casts = ['extra_phones' => 'array'];
+
+    public static function extraPhonesReady(): bool
+    {
+        return Schema::hasColumn('drivers', 'extra_phones');
+    }
+
+    /** @return string[] */
+    public function extraPhones(): array
+    {
+        $phones = $this->extra_phones;
+
+        return is_array($phones) ? array_values(array_filter(array_map('strval', $phones), 'strlen')) : [];
+    }
+
+    /** Main number followed by the extra ones. @return string[] */
+    public function allPhones(): array
+    {
+        $main = filled($this->phone) ? [(string) $this->phone] : [];
+
+        return array_values(array_unique(array_merge($main, $this->extraPhones())));
+    }
+
+    public function phonesText(): string
+    {
+        return implode(' - ', $this->allPhones());
+    }
 
     public const OWNERSHIP_COMPANY = 'company';
     public const OWNERSHIP_EXTERNAL = 'external';

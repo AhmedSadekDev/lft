@@ -17,6 +17,9 @@
                 <h3 class="card-label">سيارات الشركة</h3>
                 <div class="text-muted font-size-sm">العربيات المتعلّمة «سيارة شركة». تصفية {{ $month }}</div>
             </div>
+            <div class="card-toolbar">
+                @include('admin.fleet.partials.export', ['route' => 'fleet.export', 'class' => ''])
+            </div>
         </div>
         <div class="card-body">
             @if($cars->isEmpty())

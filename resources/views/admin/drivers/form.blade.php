@@ -30,6 +30,37 @@
                         @error('phone')
                             <small class="aleart text-danger">{{ $message }}</small>
                         @enderror
+
+                        @if(\App\Models\Driver::extraPhonesReady())
+                            @php
+                                $extraPhones = old('extra_phones_present')
+                                    ? (array) old('extra_phones', [])
+                                    : (isset($driver) ? $driver->extraPhones() : []);
+                            @endphp
+                            <input type="hidden" name="extra_phones_present" value="1">
+                            <div id="driver-extra-phones">
+                                @foreach(array_values($extraPhones) as $i => $extraPhone)
+                                    <div class="driver-extra-phone mt-2">
+                                        <div class="d-flex align-items-center">
+                                            <input type="text" inputmode="numeric" name="extra_phones[]" class="form-control"
+                                                   value="{{ is_scalar($extraPhone) ? $extraPhone : '' }}" placeholder="رقم هاتف إضافي">
+                                            <button type="button" class="btn btn-light-danger btn-sm mx-2 driver-extra-phone-remove" title="حذف الرقم">
+                                                <i class="fas fa-times"></i>
+                                            </button>
+                                        </div>
+                                        @error('extra_phones.'.$i)
+                                            <small class="aleart text-danger">{{ $message }}</small>
+                                        @enderror
+                                    </div>
+                                @endforeach
+                            </div>
+                            @error('extra_phones')
+                                <small class="aleart text-danger d-block">{{ $message }}</small>
+                            @enderror
+                            <button type="button" id="driver-extra-phone-add" class="btn btn-light-primary btn-sm mt-2">
+                                <i class="fas fa-plus"></i> إضافة رقم آخر
+                            </button>
+                        @endif
                     </div>
                 </div>
                 <!-- For loop this div -->
@@ -84,4 +115,27 @@
 </form>
 {!! Form::close() !!}
 <!-- /.card-body -->
+    <script>
+        (function () {
+            var list = document.getElementById('driver-extra-phones');
+            var add = document.getElementById('driver-extra-phone-add');
+            if (!list || !add) return;
+
+            add.addEventListener('click', function () {
+                var row = document.createElement('div');
+                row.className = 'driver-extra-phone mt-2';
+                row.innerHTML = '<div class="d-flex align-items-center">'
+                    + '<input type="text" inputmode="numeric" name="extra_phones[]" class="form-control" placeholder="رقم هاتف إضافي">'
+                    + '<button type="button" class="btn btn-light-danger btn-sm mx-2 driver-extra-phone-remove" title="حذف الرقم"><i class="fas fa-times"></i></button>'
+                    + '</div>';
+                list.appendChild(row);
+                row.querySelector('input').focus();
+            });
+
+            list.addEventListener('click', function (event) {
+                var remove = event.target.closest('.driver-extra-phone-remove');
+                if (remove) remove.closest('.driver-extra-phone').remove();
+            });
+        })();
+    </script>
 

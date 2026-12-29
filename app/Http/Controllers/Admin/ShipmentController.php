@@ -36,7 +36,7 @@ class ShipmentController extends Controller
             ->with([
                 'car:id,car_number',
                 'driver:id,name',
-                'money_transfer',
+                'money_transfer.agent:id,name',
                 'extraExpenses',
                 'payingCars',
                 'booking_containers.departure',
@@ -67,6 +67,8 @@ class ShipmentController extends Controller
             $shipments->where(function ($q) use ($search) {
                 $q->whereHas('car', fn ($c) => $c->where('car_number', 'like', "%{$search}%"))
                     ->orWhereHas('driver', fn ($d) => $d->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('money_transfer', fn ($m) => $m->where('transferer_type', Agent::class)
+                        ->whereHas('agent', fn ($a) => $a->where('name', 'like', "%{$search}%")))
                     ->orWhereHas('booking_containers', fn ($bc) => $bc->where('container_no', 'like', "%{$search}%"));
             });
         }
@@ -82,7 +84,7 @@ class ShipmentController extends Controller
     public function index(Request $request, $id)
     {
         $car = Car::findOrfail($id);
-        $shipments = DeliveryPolicy::query();
+        $shipments = DeliveryPolicy::query()->with('money_transfer.agent:id,name');
 
         if ($request->filled('date_from')) {
             $shipments->whereDate('created_at', '>=', $request->date_from);

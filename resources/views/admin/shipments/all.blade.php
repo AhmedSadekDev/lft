@@ -52,7 +52,7 @@
                                             <label>بحث (سيارة / سائق / حاوية)</label>
                                             <input class="form-control" type="text" name="search"
                                                    value="{{ request('search') }}"
-                                                   placeholder="رقم سيارة أو سائق أو حاوية">
+                                                   placeholder="رقم سيارة أو سائق أو مندوب أو حاوية">
                                         </div>
                                     </div>
                                 </div>
@@ -144,6 +144,7 @@
                             <th scope="col">#</th>
                             <th scope="col">{{ __('admin.car_number') }}</th>
                             <th scope="col">اسم السائق</th>
+                            <th scope="col">المندوب كاتب البوليصة</th>
                             <th scope="col">{{ __('admin.container_no') }}</th>
                             <th scope="col">تاريخ النقلة</th>
                             <th scope="col">{{ __('admin.costing') }}</th>
@@ -184,6 +185,7 @@
                                     @endif
                                 </td>
                                 <td>{{ $shipment->driver->name ?? '—' }}</td>
+                                <td>{{ $shipment->creatorAgent()?->name ?? '—' }}</td>
                                 <td>
                                     @if($bookingId)
                                         <a href="{{ route('bookings.show', $bookingId) }}">{{ $containerNumbers }}</a>

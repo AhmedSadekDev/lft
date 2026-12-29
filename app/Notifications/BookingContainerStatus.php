@@ -73,7 +73,7 @@ class BookingContainerStatus extends Notification
                     foreach ($item->delivery_policies as $policy) {
                         $drivers[] = [
                             'name' => $policy->driver?->name ?? 'غير محدد',
-                            'phone' => $policy->driver?->phone ?? 'غير محدد',
+                            'phone' => $policy->driver?->phone !== null ? $policy->driver->phonesText() : 'غير محدد',
                             'plate' => $policy->car?->plate_number ?? 'غير محدد',
                         ];
                     }

@@ -557,7 +557,7 @@ class AgentController extends Controller
                 '• رقم الحجز: '.($booking?->booking_number ?: '-'),
                 '• المصنع: '.$factory,
                 '• اسم السائق: '.($policy?->driver?->name ?: '-'),
-                '• رقم التليفون: '.($policy?->driver?->phone ?: '-'),
+                '• رقم التليفون: '.($policy?->driver?->phonesText() ?: '-'),
                 '• رقم السيارة: '.($policy?->car?->car_number ?: '-'),
                 '• لينك التتبع: '.$trackUrl,
                 '• صورة الحاوية: '.$this->stagePaperImageUrl($container, BookingPaper::loading),

@@ -3,6 +3,7 @@
 <div class="container-fluid lft-simple-page">
     @include('layouts.includes.breadcrumb', ['page' => 'مخزن الجراج'])
     @include('admin.fleet.partials.nav')
+    @include('admin.fleet.partials.export', ['route' => 'fleet.garage.export'])
 
     @if(session('success'))
         <div class="alert alert-success">{{ session('success') }}</div>

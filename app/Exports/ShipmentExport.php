@@ -31,7 +31,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
                 'booking_containers.departure',
                 'booking_containers.loading',
                 'booking_containers.aging',
-                'money_transfer',
+                'money_transfer.agent:id,name',
                 'extraExpenses',
                 'payingCars',
             ]);
@@ -77,6 +77,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
                 'departure' => $deliveryPolicy->booking_containers->first()->departure->title ?? '',
                 'loading' => $deliveryPolicy->booking_containers->first()->loading->title ?? '',
                 'aging' => $deliveryPolicy->booking_containers->first()->aging->title ?? '',
+                'agent_name' => $deliveryPolicy->creatorAgent()?->name ?? '',
             ];
         });
     }
@@ -96,6 +97,7 @@ class ShipmentExport implements FromCollection, ShouldAutoSize, WithHeadings
             __('admin.departure'),
             __('admin.loading'),
             __('admin.aging'),
+            'المندوب كاتب البوليصة',
         ];
     }
 }

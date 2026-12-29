@@ -8,6 +8,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 
 class UpdateRequest extends FormRequest
 {
+    use ValidatesExtraPhones;
+
     /**
      * Determine if the user is authorized to make this request.
      *
@@ -31,7 +33,7 @@ class UpdateRequest extends FormRequest
             'national_id'      => 'nullable|string|max:20',
             'passport_number'  => 'nullable|string|max:50',
             'ownership'        => 'nullable|in:company,external',
-        ];
+        ] + $this->extraPhoneRules($this->driver->id);
     }
 
     /**
@@ -44,6 +46,8 @@ class UpdateRequest extends FormRequest
         return [
             'name'             => __('admin.name'),
             'phone'            => __('admin.phone'),
+            'extra_phones'     => 'أرقام الهاتف الإضافية',
+            'extra_phones.*'   => 'رقم الهاتف الإضافي',
             'national_id'      => __('admin.national_id'),
             'passport_number'  => __('admin.passport_number'),
         ];

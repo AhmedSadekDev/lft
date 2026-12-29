@@ -7,6 +7,7 @@
         <div class="card-header border-0">
             <div class="card-title">
                 <h3 class="card-label mb-0">تعديل بوليصة التوصيل #{{ $policy->id }}</h3>
+                <div class="text-muted mt-1">المندوب كاتب البوليصة: <strong>{{ $policy->creatorAgent()?->name ?? '—' }}</strong></div>
             </div>
             <div class="card-toolbar">
                 @if(($returnTo ?? 'container') === 'booking' && $booking)

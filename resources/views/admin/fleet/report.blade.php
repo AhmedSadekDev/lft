@@ -26,7 +26,8 @@
                 </div>
                 <div class="col-md-4 mb-2">
                     <button class="btn btn-primary">عرض</button>
-                    <a class="btn btn-success" href="{{ route('fleet.report.excel', request()->query()) }}">Excel</a>
+                    <a class="btn btn-success" href="{{ route('fleet.report.excel', request()->only(['month', 'year', 'car_id'])) }}"><i class="fas fa-file-excel"></i> Excel</a>
+                    <a class="btn btn-danger" href="{{ route('fleet.report.pdf', request()->only(['month', 'year', 'car_id'])) }}"><i class="fas fa-file-pdf"></i> PDF</a>
                 </div>
             </form>
             <div class="text-muted mt-2">{{ $label }} — من {{ $from }} إلى {{ $to }}</div>

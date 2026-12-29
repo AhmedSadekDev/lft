@@ -28,6 +28,11 @@ class MoneyTransfer extends Model
     {
         return $this->morphTo();
     }
+    /** Agent who handed over the custody; only meaningful when transferer_type is Agent. */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Agent::class, 'transferer_id');
+    }
     public function transfered()
     {
         return $this->morphTo();

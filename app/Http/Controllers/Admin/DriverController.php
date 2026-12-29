@@ -30,7 +30,12 @@ class DriverController extends Controller
 
         // تطبيق البحث إذا كان موجود
         if ($request->filled('search')) {
-            $query->searchListing($request->search);
+            $search = $request->search;
+            if (Driver::extraPhonesReady()) {
+                $query->where(fn ($q) => $q->searchListing($search)->orWhere('extra_phones', 'like', "%{$search}%"));
+            } else {
+                $query->searchListing($search);
+            }
         }
 
         $drivers = $query->orderBy('id', 'desc')->paginate(15)->withQueryString();
@@ -95,6 +100,13 @@ class DriverController extends Controller
 
     private function driverPayload(array $data): array
     {
+        if (Driver::extraPhonesReady()) {
+            $extra = array_values(array_map('strval', $data['extra_phones'] ?? []));
+            $data['extra_phones'] = $extra ?: null;
+        } else {
+            unset($data['extra_phones']);
+        }
+
         if (! FleetSchema::driversReady()) {
             unset($data['ownership']);
 
