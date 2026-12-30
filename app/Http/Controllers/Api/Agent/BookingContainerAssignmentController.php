@@ -8,7 +8,6 @@ use App\Http\Resources\Api\Agent\SimpleBookingContainer2Resource;
 use App\Models\Agent;
 use App\Models\Booking;
 use App\Models\BookingContainer;
-use App\Models\Invoice;
 use App\Services\ShipmentWorkflow;
 use Illuminate\Http\Request;
 
@@ -162,22 +161,11 @@ class BookingContainerAssignmentController extends Controller
         try {
             $word = $request->word;
 
-            $agent = auth()->guard('agent')->user();
-            /** @var Agent $agent */
-            // get bookings IDs for this agent (without date filter)
-            $booking_ids = $agent->agent_booking_containers()->get()->pluck("booking_id")->unique()->toArray();
-
-            // get booking IDs that have invoices
-            $bookings_with_invoices = Invoice::whereIn('booking_id', $booking_ids)->pluck('booking_id')->toArray();
-
-            // exclude bookings that have invoices
-            $booking_ids_without_invoices = array_diff($booking_ids, $bookings_with_invoices);
-
             $perPage = (int) $request->get('per_page', 20);
             $page = (int) $request->get('page', 1);
 
-            // fetch bookings that don't have an invoice
-            $bookings = Booking::whereIn("id", $booking_ids_without_invoices)
+            // Expense screens: every booking that has no invoice, whether or not this agent is assigned.
+            $bookings = Booking::whereDoesntHave('invoice')
                 ->when($word != null, function ($q) use ($word) {
                     $q->where(function ($search) use ($word) {
                         $search->where("booking_number", "LIKE", "%$word%")
@@ -213,28 +201,13 @@ class BookingContainerAssignmentController extends Controller
     {
         try {
 
-            $agent = auth()->guard('agent')->user();
-            /** @var Agent $agent */
-            $service = app(\App\Services\ContainerStageService::class);
-
-            // Collect visible containers across all stages.
-            // visibleContainers() already filters by:
-            //   - agent assignment for that stage type
-            //   - receipts_closed_at (container disappears once receipts are closed)
-            //   - invoice existence (whereDoesntHave booking.invoice)
-            $ids = $service->visibleContainers($agent->id, 0)
-                ->pluck('id')
-                ->merge($service->visibleContainers($agent->id, 1)->pluck('id'))
-                ->merge($service->visibleContainers($agent->id, 2)->pluck('id'))
-                ->unique();
-
             $perPage = (int) request()->get('per_page', 20);
             $page = (int) request()->get('page', 1);
 
             $word = trim((string) request()->get('word', ''));
 
-            $agent_booking_containers = \App\Models\BookingContainer::whereIn('id', $ids)
-                ->whereDoesntHave('delivery_policies')
+            // Expense screens: containers of every booking that has no invoice, at any stage.
+            $agent_booking_containers = \App\Models\BookingContainer::whereHas('booking', fn ($booking) => $booking->whereDoesntHave('invoice'))
                 ->when($word !== '', function ($q) use ($word) {
                     $q->where(function ($search) use ($word) {
                         $search->where('container_no', 'LIKE', "%{$word}%")

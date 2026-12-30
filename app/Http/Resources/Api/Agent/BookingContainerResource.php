@@ -75,7 +75,7 @@ class BookingContainerResource extends JsonResource
             $receiptVersion = $stage?->version ?? 1;
             $assigned = app(\App\Services\ContainerStageService::class)->assignments($this->id, $contextType)->where('agent_id', auth('agent')->id())->exists();
             $available = $contextType === 0 || ($contextType === 1 && $this->superagent_specification_approved && ($this->is_in_loading || $this->superagent_loading_approved)) || ($contextType === 2 && $this->superagent_loading_approved);
-            $canUpload = $assigned && $available && !$receiptsClosed;
+            $canUpload = $available && !$receiptsClosed;
             $canComplete = $assigned && $available && !$isCompleted;
         }
 

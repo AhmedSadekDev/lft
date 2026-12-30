@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Car;
 use App\Models\Driver;
 use App\Models\FleetDriverEntry;
+use App\Models\FleetExpenseCategory;
 use App\Models\FleetMaintenance;
 use App\Models\FleetStockBatch;
 use App\Models\FleetStockIssue;
@@ -34,6 +35,7 @@ class FleetController extends Controller
         })->only([
             'purchase', 'issue', 'storeMaintenance', 'storeTrip', 'storeDriverEntry',
             'markCompanyCars', 'markCompanyDrivers', 'updateTrip', 'destroyTrip', 'updateMaintenance', 'destroyMaintenance',
+            'storeExpenseCategory',
             'updateDriverEntry', 'destroyDriverEntry', 'destroyIssue', 'destroyBatch',
         ]);
     }
@@ -338,8 +340,27 @@ class FleetController extends Controller
         });
         $cars = Car::query()->companyOwned()->orderBy('car_number')->get();
         $balance = $reports->driverBalance($driver->id);
+        $categories = FleetDriverEntry::categoryOptions();
+        $categoriesReady = FleetExpenseCategory::ready();
 
-        return view('admin.fleet.driver', compact('driver', 'rows', 'cars', 'balance'));
+        return view('admin.fleet.driver', compact('driver', 'rows', 'cars', 'balance', 'categories', 'categoriesReady'));
+    }
+
+    public function storeExpenseCategory(Request $request)
+    {
+        $this->ensureReady();
+        abort_unless(FleetExpenseCategory::ready(), 503, 'شغّل ملف SQL بنود المصاريف الأول');
+        $name = trim((string) $request->input('name'));
+        $request->merge(['name' => $name]);
+        $request->validate(['name' => 'required|string|max:40']);
+
+        if (in_array($name, FleetDriverEntry::CATEGORIES, true) || FleetExpenseCategory::query()->where('name', $name)->exists()) {
+            throw ValidationException::withMessages(['name' => 'البند ده موجود بالفعل']);
+        }
+
+        FleetExpenseCategory::create(['name' => $name, 'created_by' => auth()->id()]);
+
+        return back()->with('success', 'اتضاف البند '.$name);
     }
 
     public function storeDriverEntry(Request $request, Driver $driver, FleetReportService $reports)
@@ -500,7 +521,7 @@ class FleetController extends Controller
             'car_id' => 'nullable|exists:cars,id',
             'entry_date' => 'required|date',
             'kind' => 'required|in:custody,expense,return',
-            'category' => 'nullable|in:oil,fuel,tire,personal,maintenance,other',
+            'category' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(FleetDriverEntry::categoryOptions()))],
             'amount' => 'required|numeric|gt:0',
             'notes' => 'nullable|string|max:1000',
         ]);

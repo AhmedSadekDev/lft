@@ -84,6 +84,20 @@ class ContainerStageService
         return $stage;
     }
 
+    /**
+     * Expense receipts are open to the logged-in agent on any booking that has no invoice.
+     * Stage assignment and the current operational stage stay required for completing work.
+     */
+    public function assertExpenseReceiptsOpen(BookingContainer $container, int $type, bool $allowClosed = false): BookingContainerStage
+    {
+        abort_unless(isset(self::NAMES[$type]), 422, 'مرحلة غير صحيحة');
+        abort_if($container->booking()->whereHas('invoice')->exists(), 409, 'تم إصدار فاتورة لهذا الطلب، ولم يعد متاحاً للمندوب.');
+        $stage = $this->receipts($container, $type);
+        abort_if($stage->receipts_closed_at && ! $allowClosed, 409, 'تم إقفال إيصالات المرحلة');
+
+        return $stage;
+    }
+
     public function assign(int $containerId, array $agentIds, ?int $type = null): int
     {
         return DB::transaction(function () use ($containerId, $agentIds, $type) {

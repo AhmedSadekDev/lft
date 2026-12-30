@@ -16,17 +16,14 @@ class StageExpenseService
         }
         abort_if($type === null, 422, 'يجب تحديد مرحلة الإيصال');
         $container = BookingContainer::lockForUpdate()->findOrFail($containerId);
-        if ($asAdmin || $allowClosedReceipts) {
-            if (! $asAdmin) {
-                app(ContainerStageService::class)->assertAssigned($container, $type, $agentId);
-            }
+        if ($asAdmin) {
             $stage = app(ContainerStageService::class)->receipts($container, $type);
             abort_if($stage->receipts_closed_at && ! $allowClosedReceipts, 409, 'تم إقفال إيصالات المرحلة');
 
             return $stage;
         }
 
-        return app(ContainerStageService::class)->assertReceiptsOpen($container, $type, $agentId);
+        return app(ContainerStageService::class)->assertExpenseReceiptsOpen($container, $type, $allowClosedReceipts);
     }
 
     /**

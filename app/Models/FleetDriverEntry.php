@@ -15,12 +15,32 @@ class FleetDriverEntry extends Model
 
     public const CATEGORIES = [
         'oil' => 'زيت',
-        'fuel' => 'جاز',
+        'fuel' => 'بنزين',
         'tire' => 'كاوتش',
+        'card' => 'كارتة',
+        'violation' => 'مخالفة',
+        'port' => 'ميناء',
+        'traffic' => 'مرور',
+        'permit' => 'تصريح',
+        'road' => 'طريق',
+        'overnight' => 'بياتة',
         'personal' => 'مصروف شخصي',
         'maintenance' => 'صيانة',
         'other' => 'أخرى',
     ];
+
+    /** Built-in items plus the ones added from the dashboard. */
+    public static function categoryOptions(): array
+    {
+        $options = self::CATEGORIES;
+        if (FleetExpenseCategory::ready()) {
+            foreach (FleetExpenseCategory::query()->orderBy('id')->pluck('name') as $name) {
+                $options['c:'.$name] = $name;
+            }
+        }
+
+        return $options;
+    }
 
     protected $guarded = [];
 
@@ -65,6 +85,10 @@ class FleetDriverEntry extends Model
     {
         if (! $this->category) {
             return '—';
+        }
+
+        if (str_starts_with((string) $this->category, 'c:')) {
+            return substr($this->category, 2);
         }
 
         return self::CATEGORIES[$this->category] ?? $this->category;

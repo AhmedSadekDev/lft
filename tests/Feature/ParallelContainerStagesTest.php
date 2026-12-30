@@ -821,7 +821,7 @@ class ParallelContainerStagesTest extends TestCase
         $this->assertConflict(fn () => app(ContainerStageService::class)->complete(1, 1, 1));
     }
 
-    public function test_booking_search_cannot_restore_an_invoiced_or_unassigned_order(): void
+    public function test_booking_search_hides_invoiced_orders_and_shows_uninvoiced_ones(): void
     {
         Schema::table('booking_containers', fn (Blueprint $t) => $t->string('container_no')->nullable());
         BookingContainer::find(1)->update(['container_no' => 'MATCH']);
@@ -829,7 +829,9 @@ class ParallelContainerStagesTest extends TestCase
         DB::table('invoices')->insert(['booking_id' => 1]);
         $this->actingAs(Agent::find(1), 'agent');
         $this->postJson('/api/agent/booking/fetch_bookings', ['word' => 'MATCH'])
-            ->assertOk()->assertJsonPath('data', []);
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.id', 2);
     }
 
     private function assertConflict(callable $callback, int $status = 409): void
@@ -920,14 +922,15 @@ class ParallelContainerStagesTest extends TestCase
         $this->assertSame(1, AgentExpense::withTrashed()->count());
     }
 
-    public function test_unassigned_agent_and_premature_unloading_are_rejected(): void
+    public function test_unassigned_agent_can_record_a_receipt_but_cannot_complete_the_stage(): void
     {
-        $this->assertConflict(fn () => $this->receipt('outsider', 2), 403);
+        $this->receipt('outsider', 2);
         $service = app(ContainerStageService::class);
         $this->assertConflict(fn () => $service->complete(1, 1, 2), 403);
         $this->assertConflict(fn () => $service->assign(1, [2], 2));
         $this->assertConflict(fn () => $service->closeReceipts(1, 2, 7, 1));
-        $this->assertSame(0, AgentExpense::count());
+        $this->assertSame(1, AgentExpense::count());
+        $this->assertSame(2, (int) AgentExpense::value('agent_id'));
     }
 
     public function test_failed_image_write_rolls_back_receipt_and_wallet(): void
@@ -1052,6 +1055,45 @@ class ParallelContainerStagesTest extends TestCase
         app(StageExpenseService::class)->markReviewed(2);
         $this->assertSame(950.0, (float) Agent::find(2)->wallet);
         $this->postJson('/api/agent/fetch_all_expenses')->assertOk()->assertJsonPath('pagination.total', 0);
+    }
+
+    public function test_unassigned_agent_can_list_and_record_receipts_before_invoice(): void
+    {
+        $this->createExpenseScreenTables();
+        if (! Schema::hasTable('employees')) {
+            Schema::create('employees', fn (Blueprint $t) => $t->id());
+        }
+        if (! Schema::hasColumn('booking_containers', 'container_no')) {
+            Schema::table('booking_containers', fn (Blueprint $t) => $t->string('container_no')->nullable());
+        }
+        DB::table('bookings')->insert(['id' => 4, 'booking_number' => 'SPEC-4', 'yard_id' => 1, 'shipping_agent_id' => 1]);
+        BookingContainer::forceCreate([
+            'id' => 4, 'booking_id' => 4, 'container_no' => 'SPEC-CONT', 'status' => 0,
+            'superagent_specification_approved' => false, 'is_in_loading' => false,
+        ]);
+        $this->actingAs(Agent::find(2), 'agent');
+
+        $bookingIds = collect($this->postJson('/api/agent/booking/fetch_bookings')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([1, 4], $bookingIds);
+        $containerIds = collect($this->getJson('/api/agent/booking/fetch_booking_containers')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([1, 4], $containerIds);
+        $this->getJson('/api/agent/booking/fetch_loading_assignments')->assertOk()->assertJsonPath('data', []);
+
+        $this->postJson('/api/agent/make_reservation_expenses', [
+            'value' => 40, 'service_id' => 1, 'booking_id' => 1, 'booking_container_id' => 1, 'type_id' => 1, 'request_key' => 'open-1',
+        ])->assertOk()->assertJsonPath('data.booking_container_id', 1);
+        $this->postJson('/api/agent/make_general_expenses', [
+            'value' => 25, 'service_id' => 1, 'booking_id' => 4, 'booking_container_id' => 4, 'type_id' => 0, 'request_key' => 'open-2',
+        ])->assertOk()->assertJsonPath('data.booking_container_id', 4);
+        $this->postJson('/api/agent/booking/done_loading', ['booking_container_id' => 1])->assertStatus(403);
+
+        DB::table('invoices')->insert(['booking_id' => 1]);
+        $openIds = collect($this->getJson('/api/agent/booking/fetch_booking_containers')->assertOk()->json('data'))->pluck('id')->all();
+        $this->assertSame([4], $openIds);
+        $this->postJson('/api/agent/make_reservation_expenses', [
+            'value' => 10, 'service_id' => 1, 'booking_id' => 1, 'booking_container_id' => 1, 'type_id' => 1, 'request_key' => 'open-3',
+        ])->assertStatus(409);
+        $this->assertSame(1000.0, (float) Agent::find(2)->wallet);
     }
 
     private function createWorkflowBooking(int $id, int $type, $createdAt = null): void

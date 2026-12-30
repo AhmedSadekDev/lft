@@ -23,7 +23,16 @@
     <div class="card card-custom gutter-b">
         <div class="card-header"><h3 class="card-title">حركة جديدة</h3></div>
         <div class="card-body">
-            <p class="text-muted">المصروف لازم على عربية. متسجلش تاني عهدة أو مصروف البوليصة لو ظاهرين تحت.</p>
+            <p class="text-muted">المصروف لازم على عربية. أجر السواق يتسجل «مصروف شخصي». متسجلش تاني عهدة أو مصروف البوليصة لو ظاهرين تحت.</p>
+            @if($categoriesReady)
+                <form method="POST" action="{{ route('fleet.expense-categories.store') }}" class="form-inline mb-3">
+                    @csrf
+                    <input name="name" class="form-control mr-2" maxlength="40" placeholder="بند جديد، مثال: ميزان" required>
+                    <button class="btn btn-light-primary">إضافة بند</button>
+                </form>
+            @else
+                <p class="text-muted">إضافة بنود جديدة تحتاج تشغيل ملف SQL <code>docs/sql/2026-12-30-fleet-expense-categories.sql</code>.</p>
+            @endif
             <form method="POST" action="{{ route('fleet.driver.entries.store', $driver) }}" class="row">
                 @csrf
                 <div class="col-md-2 mb-2"><input type="date" name="entry_date" value="{{ now()->toDateString() }}" class="form-control" required></div>
@@ -37,7 +46,7 @@
                 <div class="col-md-2 mb-2">
                     <select name="category" class="form-control">
                         <option value="">البند</option>
-                        @foreach(\App\Models\FleetDriverEntry::CATEGORIES as $key => $label)
+                        @foreach($categories as $key => $label)
                             <option value="{{ $key }}">{{ $label }}</option>
                         @endforeach
                     </select>
@@ -99,7 +108,7 @@
                                         <div class="col-md-2 mb-2">
                                             <select name="category" class="form-control">
                                                 <option value="">البند</option>
-                                                @foreach(\App\Models\FleetDriverEntry::CATEGORIES as $key => $label)
+                                                @foreach($categories as $key => $label)
                                                     <option value="{{ $key }}" @selected($row['entry']->category === $key)>{{ $label }}</option>
                                                 @endforeach
                                             </select>

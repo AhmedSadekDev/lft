@@ -530,6 +530,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::post('fleet/drivers/mark-company', [FleetController::class, 'markCompanyDrivers'])->name('fleet.drivers.mark-company');
     Route::get('fleet/drivers', [FleetController::class, 'drivers'])->name('fleet.drivers');
     Route::get('fleet/drivers/{driver}', [FleetController::class, 'driver'])->name('fleet.driver');
+    Route::post('fleet/expense-categories', [FleetController::class, 'storeExpenseCategory'])->name('fleet.expense-categories.store');
     Route::post('fleet/drivers/{driver}/entries', [FleetController::class, 'storeDriverEntry'])->name('fleet.driver.entries.store');
     Route::put('fleet/driver-entries/{entry}', [FleetController::class, 'updateDriverEntry'])->name('fleet.driver.entries.update');
     Route::delete('fleet/driver-entries/{entry}', [FleetController::class, 'destroyDriverEntry'])->name('fleet.driver.entries.destroy');

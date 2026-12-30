@@ -239,7 +239,7 @@ class ExpenseController extends Controller
                 abort_if($request->filled('booking_id') && (int) $request->booking_id !== (int) $container->booking_id, 422, 'Container does not belong to booking');
                 $data['booking_id'] = $container->booking_id;
             } elseif ($request->filled('booking_id')) {
-                // إيصال على مستوى البوكينج (مساعدة زميل): لا يرتبط بمرحلة، فلا يشترط تكليف المندوب.
+                // إيصال على مستوى البوكينج: أي مندوب يسجّل على حجز من غير فاتورة، حتى لو مش متكلف عليه.
                 $data['booking_id'] = (int) $request->booking_id;
             }
             $fingerprintData = $data;

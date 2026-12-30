@@ -274,6 +274,48 @@ class FleetAssetsModuleTest extends TestCase
         $this->assertStringContainsString('/fleet/cars/'.$car->id.'/export/pdf?month='.$month, route('fleet.car.export', ['car' => $car, 'month' => $month, 'format' => 'pdf']));
     }
 
+    public function test_driver_expense_items_include_the_repeating_trip_costs_and_new_items(): void
+    {
+        Schema::create('fleet_expense_categories', function (Blueprint $table) {
+            $table->id();
+            $table->string('name', 50)->unique();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
+        $options = FleetDriverEntry::categoryOptions();
+        foreach (['كارتة', 'مخالفة', 'ميناء', 'مرور', 'تصريح', 'طريق', 'بياتة', 'بنزين', 'مصروف شخصي'] as $label) {
+            $this->assertContains($label, $options);
+        }
+
+        app(\App\Http\Controllers\Admin\FleetController::class)->storeExpenseCategory(
+            \Illuminate\Http\Request::create('/', 'POST', ['name' => 'ميزان'])
+        );
+        $this->assertSame('ميزان', FleetDriverEntry::categoryOptions()['c:ميزان']);
+
+        $entry = FleetDriverEntry::create([
+            'driver_id' => 1, 'entry_date' => '2026-12-30', 'kind' => 'expense', 'category' => 'c:ميزان', 'amount' => 50,
+        ]);
+        $this->assertSame('ميزان', $entry->categoryLabel());
+        $this->assertSame('بنزين', (new FleetDriverEntry(['category' => 'fuel']))->categoryLabel());
+
+        $driver = Driver::create(['name' => 'تامر خالد', 'ownership' => 'company']);
+        $user = \Mockery::mock(\App\Models\User::class)->makePartial();
+        $user->shouldReceive('hasPermissionTo')->andReturn(true);
+        $user->forceFill(['id' => 1, 'name' => 'مدير']);
+        $this->actingAs($user);
+        $data = app(\App\Http\Controllers\Admin\FleetController::class)
+            ->driver($driver, app(FleetReportService::class))
+            ->getData() + ['errors' => new \Illuminate\Support\ViewErrorBag];
+        $blade = file_get_contents(resource_path('views/admin/fleet/driver.blade.php'));
+        $blade = preg_replace("/@extends\('layouts.admin'\)\s*/", '', $blade);
+        $blade = str_replace(["@section('content')", '@endsection'], '', $blade);
+        $html = \Illuminate\Support\Facades\Blade::render($blade, $data);
+        foreach (['كارتة', 'مخالفة', 'ميناء', 'مرور', 'تصريح', 'طريق', 'بياتة', 'ميزان', 'إضافة بند', 'مصروف شخصي'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+    }
+
     public function test_part_names_match_after_arabic_letter_variants(): void
     {
         $car = Car::create(['car_number' => '101', 'ownership' => 'company']);
