@@ -68,6 +68,15 @@ class SupplierInvoiceTotalTest extends TestCase
         $this->assertEquals(0, $summary['totals']['USD']);
     }
 
+    public function test_supplier_line_without_a_receipt_row_is_still_counted(): void
+    {
+        $summary = app(SupplierInvoiceTotalService::class)->summarize(1, 'بدون إيصال');
+
+        $this->assertSame(1, $summary['receipts_count']);
+        $this->assertEquals(40, $summary['totals']['EGP']);
+        $this->assertSame('كشف', $summary['lines'][0]['label']);
+    }
+
     private function createSchema(): void
     {
         Schema::create('suppliers', function (Blueprint $table) {
