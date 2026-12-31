@@ -86,6 +86,13 @@ class InvoicePdfBuilder
             'hasAdditional' => count($groups['additional']['rows']) > 0,
             'imagesCount' => count($attachments),
             'pdfMode' => $mode,
+            'usdInvoiceRows' => $this->buildRows(
+                collect($printData['usd_invoice']['items'] ?? []),
+                'usd',
+                InvoiceCurrency::USD
+            ),
+            'usdInvoiceTotal' => (float) ($printData['usd_invoice']['total'] ?? 0),
+            'usdInvoiceNumber' => (string) ($printData['usd_invoice']['number'] ?? ''),
         ];
 
         if ($mode === self::MODE_COMBINED) {
@@ -433,8 +440,15 @@ class InvoicePdfBuilder
             $out[] = ['path' => $path, 'caption' => $caption];
         };
 
-        foreach (['tax', 'receipt', 'additional'] as $sectionKey) {
-            foreach ($printData[$sectionKey]['items'] ?? [] as $item) {
+        $sections = [
+            'tax' => $printData['tax']['items'] ?? [],
+            'receipt' => $printData['receipt']['items'] ?? [],
+            'additional' => $printData['additional']['items'] ?? [],
+            'usd' => $printData['usd_invoice']['items'] ?? [],
+        ];
+
+        foreach ($sections as $sectionKey => $sectionItems) {
+            foreach ($sectionItems as $item) {
                 if ($item instanceof BookingService) {
                     $this->pushServiceReceiptImages(
                         $item,

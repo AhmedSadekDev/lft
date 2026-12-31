@@ -7,6 +7,7 @@
 .env
 .env.backup
 .env.production
+/.local/
 .phpunit.result.cache
 Homestead.json
 Homestead.yaml

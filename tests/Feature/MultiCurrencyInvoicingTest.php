@@ -18,6 +18,9 @@ class MultiCurrencyInvoicingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $cache = new \ReflectionProperty(InvoicePrintBuilder::class, 'buildCache');
+        $cache->setAccessible(true);
+        $cache->setValue(null, []);
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         DB::purge('sqlite');
 
@@ -109,6 +112,13 @@ class MultiCurrencyInvoicingTest extends TestCase
             $t->string('note')->nullable();
             $t->timestamps();
         });
+        Schema::create('images', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('imageable_id')->nullable();
+            $t->string('imageable_type')->nullable();
+            $t->string('path')->nullable();
+            $t->timestamps();
+        });
         Schema::create('agent_expenses', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('booking_id')->nullable();
@@ -138,9 +148,31 @@ class MultiCurrencyInvoicingTest extends TestCase
             $t->decimal('value_added_tax', 8, 2)->default(0);
             $t->decimal('sales_tax', 8, 2)->default(0);
             $t->decimal('discount', 14, 2)->default(0);
+            $t->string('adjustment_type')->default('discount');
+            $t->string('adjustment_reason')->nullable();
             $t->timestamps();
         });
 
+        Schema::create('private_companies', function (Blueprint $t) {
+            $t->id();
+            $t->string('name')->nullable();
+            $t->string('logo')->nullable();
+            $t->string('tax_no')->nullable();
+            $t->string('commercial_register')->nullable();
+            $t->string('phone1')->nullable();
+            $t->string('phone2')->nullable();
+            $t->string('tel_fax')->nullable();
+            $t->string('email')->nullable();
+            $t->string('address')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('settings', function (Blueprint $t) {
+            $t->id();
+            $t->string('phone')->nullable();
+            $t->string('email')->nullable();
+            $t->timestamps();
+        });
+        DB::table('private_companies')->insert(['id' => 6, 'name' => 'Leader']);
         DB::table('companies')->insert(['id' => 1, 'name' => 'Co', 'private_company_id' => 6]);
         DB::table('bookings')->insert(['id' => 1, 'company_id' => 1, 'booking_number' => 'B-1']);
         DB::table('booking_containers')->insert(['id' => 1, 'booking_id' => 1, 'price' => 1000]);
@@ -351,16 +383,92 @@ class MultiCurrencyInvoicingTest extends TestCase
         ])->find(1));
 
         $print = (new InvoicePrintBuilder())->build($invoice);
-        $receiptItems = $print['receipt']['items'];
+        $usdItems = collect($print['usd_invoice']['items'] ?? []);
 
-        $this->assertGreaterThan(0, (float) ($print['receipt']['usd_subtotal'] ?? 0));
-        $this->assertSame(250.0, (float) $print['receipt']['usd_subtotal']);
+        $this->assertSame(0.0, (float) ($print['receipt']['usd_subtotal'] ?? 0));
         $this->assertSame(0.0, (float) $print['receipt']['subtotal']);
+        $this->assertTrue($print['receipt']['items']->isEmpty());
+        $this->assertSame(250.0, (float) ($print['usd_invoice']['total'] ?? 0));
+        $this->assertSame('2026-006-005-USD', $print['usd_invoice']['number'] ?? null);
 
-        $grouped = $receiptItems->first(fn ($item) => is_object($item) && ($item->type ?? null) === 'grouped_receipt');
+        $grouped = $usdItems->first(fn ($item) => is_object($item) && ($item->type ?? null) === 'grouped_receipt');
         $this->assertNotNull($grouped);
         $this->assertSame(250.0, (float) $grouped->usd_total);
         $this->assertSame(0.0, (float) $grouped->total_price);
         $this->assertSame(250.0, (float) $print['usd_total']);
+        $this->assertTrue(
+            $print['combined_items']->contains(fn ($item) => is_object($item) && ($item->type ?? null) === 'grouped_receipt')
+        );
+    }
+
+    public function test_egp_invoice_keeps_pound_receipt_and_moves_only_the_dollar_receipt(): void
+    {
+        BookingService::create([
+            'booking_id' => 1,
+            'service_id' => 1,
+            'note' => 'إيصال مصري',
+            'currency' => 'EGP',
+            'price' => 400,
+        ]);
+        BookingService::create([
+            'booking_id' => 1,
+            'service_id' => 1,
+            'note' => 'إيصال دولار',
+            'currency' => 'USD',
+            'foreign_amount' => 80,
+            'exchange_rate' => 0,
+            'price' => 0,
+        ]);
+
+        $invoice = Invoice::create([
+            'invoice_number' => '2026-006-080',
+            'currency' => 'EGP',
+            'usd_amount' => 80,
+            'booking_id' => 1,
+            'transportation_total_before_vat' => 1000,
+            'taxed_services_total_before_vat' => 0,
+            'untaxed_services_total_before_vat' => 400,
+            'value_added_tax' => 0,
+            'sales_tax' => 0,
+            'discount' => 0,
+        ]);
+
+        $invoice->setRelation('booking', Booking::with([
+            'bookingContainers',
+            'bookingServices.service.serviceCategory',
+            'expenses',
+        ])->find(1));
+
+        $print = (new InvoicePrintBuilder())->build($invoice);
+        $egpGroup = $print['receipt']['items']->first();
+        $usdGroup = collect($print['usd_invoice']['items'])->first();
+
+        $this->assertSame(400.0, (float) $print['receipt']['subtotal']);
+        $this->assertSame(0.0, (float) $print['receipt']['usd_subtotal']);
+        $this->assertSame(400.0, (float) $egpGroup->total_price);
+        $this->assertSame(0.0, (float) $egpGroup->usd_total);
+        $this->assertSame(['إيصال مصري'], $egpGroup->notes);
+        $this->assertSame(['إيصال دولار'], $usdGroup->notes);
+        $this->assertSame(80.0, (float) $print['usd_invoice']['total']);
+        $this->assertSame(80.0, (float) $usdGroup->usd_total);
+        $this->assertSame(0.0, (float) $usdGroup->total_price);
+
+        $invoice->setRelation('booking', Booking::with([
+            'company.privateCompany',
+            'bookingContainers',
+            'bookingServices.service.serviceCategory',
+            'expenses',
+        ])->find(1));
+
+        $html = view('admin.components.booking-invoices.printing.usd-invoice', [
+            'invoice' => $invoice,
+            'printData' => $print,
+            'usdInvoice' => $print['usd_invoice'],
+        ])->render();
+
+        $this->assertStringContainsString('فاتورة دولار', $html);
+        $this->assertStringContainsString('80.00 $', $html);
+        $this->assertStringContainsString('2026-006-080-USD', $html);
+        $this->assertStringNotContainsString('400.00', $html);
     }
 }

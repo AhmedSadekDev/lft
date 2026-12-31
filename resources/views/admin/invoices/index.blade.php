@@ -169,8 +169,10 @@
                                             $finalValue = $invoiceTotalBeforeTax + $taxedServicesTotal + $untaxedServicesTotal + $vatValue - $saleValue - $discountValue;
                                             $paidAmount = $booking->invoice->invoicePayments->sum('value') ?? 0;
                                             $remainingAmount = $finalValue - $paidAmount;
+                                            $currencySymbol = $invoice->currencySymbol();
                                         } else {
                                             $vatValue = $saleValue = $discountValue = $taxedServicesTotal = $untaxedServicesTotal = $transportationTotal = $finalValue = $paidAmount = $remainingAmount = 0;
+                                            $currencySymbol = 'ج.م';
                                         }
                                     @endphp
                                     <tr>
@@ -206,22 +208,22 @@
                                             </div>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge badge-lg badge-primary font-weight-bold">{{ number_format($finalValue, 2) }} ر.س</span>
+                                            <span class="badge badge-lg badge-primary font-weight-bold">{{ number_format($finalValue, 2) }} {{ $currencySymbol }}</span>
                                         </td>
                                         <td class="text-center">
                                             <a href="{{ route('invoice_payments.index', $booking->invoice->id) }}" class="text-primary font-weight-bold">
-                                                {{ number_format($paidAmount, 2) }} ر.س
+                                                {{ number_format($paidAmount, 2) }} {{ $currencySymbol }}
                                             </a>
                                         </td>
                                         <td class="text-center">
                                             @if($remainingAmount > 0)
-                                                <span class="badge badge-lg badge-warning font-weight-bold">{{ number_format($remainingAmount, 2) }} ر.س</span>
+                                                <span class="badge badge-lg badge-warning font-weight-bold">{{ number_format($remainingAmount, 2) }} {{ $currencySymbol }}</span>
                                                 <div class="text-danger font-size-sm">مستحق</div>
                                             @elseif($remainingAmount < 0)
-                                                <span class="badge badge-lg badge-info font-weight-bold">{{ number_format(abs($remainingAmount), 2) }} ر.س</span>
+                                                <span class="badge badge-lg badge-info font-weight-bold">{{ number_format(abs($remainingAmount), 2) }} {{ $currencySymbol }}</span>
                                                 <div class="text-info font-size-sm">زائد</div>
                                             @else
-                                                <span class="badge badge-lg badge-success font-weight-bold">0.00 ر.س</span>
+                                                <span class="badge badge-lg badge-success font-weight-bold">0.00 {{ $currencySymbol }}</span>
                                                 <div class="text-success font-size-sm">مسدد</div>
                                             @endif
                                         </td>
@@ -277,7 +279,7 @@
                                             <span class="badge badge-light-info font-weight-bold">{{ $payment->invoice->invoice_number ?? '-' }}</span>
                                         </td>
                                         <td class="text-center">
-                                            <span class="badge badge-lg badge-success font-weight-bold">{{ number_format($payment->value, 2) }} ر.س</span>
+                                            <span class="badge badge-lg badge-success font-weight-bold">{{ number_format($payment->value, 2) }} {{ optional($payment->invoice)->currencySymbol() ?? 'ج.م' }}</span>
                                         </td>
                                         <td class="text-center">
                                             @if($payment->image)

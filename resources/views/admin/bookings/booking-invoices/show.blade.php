@@ -114,8 +114,7 @@
                 break-before: page;
             }
 
-            /* الصفحة الثانية: بدون هيدر/فوتر — أبيض وأسود */
-            body.print-detailed .attachments-print-page .letterhead-header,
+            /* الصفحة الثانية: الهيدر ظاهر، والفوتر والعلامة المائية مخفيان */
             body.print-detailed .attachments-print-page .letterhead-footer,
             body.print-detailed .attachments-print-page .watermark {
                 display: none !important;
@@ -237,6 +236,10 @@
         $combinedItems = $combinedItems ?? $printData['combined_items'];
         $combinedTotal = $combinedTotal ?? $printData['combined_total'];
         $hasAdditionalItems = collect($additionalGroup['items'] ?? [])->isNotEmpty();
+        $hasReceiptItems = collect($receiptGroup['items'] ?? [])->isNotEmpty();
+        $usdInvoice = $printData['usd_invoice'] ?? ['items' => collect(), 'total' => 0, 'number' => ''];
+        $hasUsdInvoice = collect($usdInvoice['items'] ?? [])->isNotEmpty() && (float) ($usdInvoice['total'] ?? 0) > 0;
+        $hasEgpAttachments = $hasReceiptItems || $hasAdditionalItems;
         $attachmentsSubtotal = (float) ($receiptGroup['total'] ?? 0) + (float) ($additionalGroup['total'] ?? 0);
         $commercialDiscount = (float) ($printData['commercial_discount'] ?? ($invoice->isAdditionAdjustment() ? 0 : $invoice->commercialAdjustmentAmount()));
         $commercialAddition = (float) ($printData['commercial_addition'] ?? ($invoice->isAdditionAdjustment() ? $invoice->commercialAdjustmentAmount() : 0));
@@ -253,6 +256,11 @@
         <button type="button" class="btn print-btn secondary" onclick="printInvoiceMode('printableAreaCombined', true, false)">
             طباعة كشف حساب (مجمّع)
         </button>
+        @if($hasUsdInvoice)
+            <button type="button" class="btn print-btn secondary" onclick="printInvoiceMode('printableAreaUsd', false, false)">
+                طباعة فاتورة الدولار
+            </button>
+        @endif
         <a href="{{ route('booking-invoices.download-pdf', $invoice) }}" class="btn print-btn secondary">
             تحميل PDF (الفاتورة + كل الصور)
         </a>
@@ -295,27 +303,28 @@
             </div>
         </div>
 
-        {{-- الصفحة 2: الإيصالات + خدمات بياتة (بدون هيدر/فوتر) --}}
+        {{-- الصفحة 2: الإيصالات + خدمات بياتة --}}
+        @if($hasEgpAttachments)
         <div class="invoice-wrapper">
             <div class="print attachments-print-page" id="printableAreaDetailedAttachments"
                  style="width: 100%; margin: 0; padding: 12px 16px; border: 1px solid #1E5A8C; border-radius: 6px; background: #fff;">
                 <div class="invoice" style="overflow: visible;">
-                    <div style="text-align: center; margin-bottom: 10px; border-bottom: 1px solid #1E5A8C; padding-bottom: 8px;">
-                        <div style="font-size: 13px; font-weight: 700;">
-                            رقم: <span dir="ltr" style="direction:ltr; unicode-bidi:isolate; display:inline-block;">{{ $invoice->invoice_number ?? '' }}-R/S</span>
-                            &nbsp;|&nbsp;
-                            التاريخ: {{ optional($invoice->created_at)->format('d-m-Y') }}
-                        </div>
-                    </div>
-
-                    @include('admin.components.booking-invoices.printing.section-block', [
-                        'group' => $receiptGroup,
-                        'border_color' => '#1E5A8C',
-                        'table_title' => 'الإيصالات',
-                        'section_title' => 'الإيصالات',
-                        'bw' => true,
-                        'row_context' => 'receipt',
+                    @include('admin.components.booking-invoices.printing.letterhead', [
+                        'document_title' => 'إيصالات',
+                        'document_number' => ($invoice->invoice_number ?? '') . '-R/S',
+                        'attachment_print' => true,
                     ])
+
+                    @if ($hasReceiptItems)
+                        @include('admin.components.booking-invoices.printing.section-block', [
+                            'group' => $receiptGroup,
+                            'border_color' => '#1E5A8C',
+                            'table_title' => 'الإيصالات',
+                            'section_title' => 'الإيصالات',
+                            'bw' => true,
+                            'row_context' => 'receipt',
+                        ])
+                    @endif
 
                     @if ($hasAdditionalItems)
                         @include('admin.components.booking-invoices.printing.section-block', [
@@ -344,6 +353,17 @@
                 </div>
             </div>
         </div>
+        @endif
+
+        @if($hasUsdInvoice)
+        <div class="invoice-wrapper">
+            @include('admin.components.booking-invoices.printing.usd-invoice', [
+                'invoice' => $invoice,
+                'printData' => $printData,
+                'usdInvoice' => $usdInvoice,
+            ])
+        </div>
+        @endif
     </div>
 
     {{-- محتوى الطباعة المفصلة الموحّد (صفحة 1 ثم صفحة 2) --}}
@@ -363,23 +383,24 @@
                 ])
             </div>
 
+            @if($hasEgpAttachments)
             <div class="attachments-print-page detailed-page-break" style="padding-top: 12px;">
-                <div style="text-align: center; margin-bottom: 10px; border-bottom: 1px solid #1E5A8C; padding-bottom: 8px;">
-                    <div style="font-size: 13px; font-weight: 700;">
-                        رقم: <span dir="ltr" style="direction:ltr; unicode-bidi:isolate; display:inline-block;">{{ $invoice->invoice_number ?? '' }}-R/S</span>
-                        &nbsp;|&nbsp;
-                        التاريخ: {{ optional($invoice->created_at)->format('d-m-Y') }}
-                    </div>
-                </div>
-
-                @include('admin.components.booking-invoices.printing.section-block', [
-                    'group' => $receiptGroup,
-                    'border_color' => '#1E5A8C',
-                    'table_title' => 'الإيصالات',
-                    'section_title' => 'الإيصالات',
-                    'bw' => true,
-                    'row_context' => 'receipt',
+                @include('admin.components.booking-invoices.printing.letterhead', [
+                    'document_title' => 'إيصالات',
+                    'document_number' => ($invoice->invoice_number ?? '') . '-R/S',
+                    'attachment_print' => true,
                 ])
+
+                @if ($hasReceiptItems)
+                    @include('admin.components.booking-invoices.printing.section-block', [
+                        'group' => $receiptGroup,
+                        'border_color' => '#1E5A8C',
+                        'table_title' => 'الإيصالات',
+                        'section_title' => 'الإيصالات',
+                        'bw' => true,
+                        'row_context' => 'receipt',
+                    ])
+                @endif
 
                 @if ($hasAdditionalItems)
                     @include('admin.components.booking-invoices.printing.section-block', [
@@ -406,8 +427,31 @@
                     ])
                 </div>
             </div>
+            @endif
+
+            @if($hasUsdInvoice)
+            <div class="detailed-page-break" style="padding-top: 12px;">
+                @include('admin.components.booking-invoices.printing.usd-invoice', [
+                    'invoice' => $invoice,
+                    'printData' => $printData,
+                    'usdInvoice' => $usdInvoice,
+                ])
+            </div>
+            @endif
         </div>
     </div>
+
+    @if($hasUsdInvoice)
+    <div style="display: none;" aria-hidden="true">
+        <div id="printableAreaUsd">
+            @include('admin.components.booking-invoices.printing.usd-invoice', [
+                'invoice' => $invoice,
+                'printData' => $printData,
+                'usdInvoice' => $usdInvoice,
+            ])
+        </div>
+    </div>
+    @endif
 
     {{-- Combined / statement print --}}
     <div class="invoice-wrapper" style="display: none;" aria-hidden="true">
@@ -484,7 +528,6 @@
             if (detailed) {
                 pageCss +=
                     '.detailed-page-break { page-break-before: always; break-before: page; }' +
-                    '.attachments-print-page .letterhead-header { display: none !important; }' +
                     '.attachments-print-page, .attachments-print-page * { color: #000 !important; }' +
                     '.attachments-print-page div, .attachments-print-page td, .attachments-print-page th,' +
                     '.attachments-print-page span, .attachments-print-page p { background: #fff !important; background-image: none !important; }' +

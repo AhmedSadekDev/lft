@@ -131,6 +131,17 @@ class InvoicePrintBuilder
 
         $receiptItems = $this->groupReceiptServices($receiptItems, $invoiceCurrency);
 
+        $usdInvoiceItems = collect();
+        if ($invoiceCurrency === InvoiceCurrency::EGP) {
+            [$taxItems, $taxUsdItems] = $this->splitUsdPrintItems($taxItems);
+            [$receiptItems, $receiptUsdItems] = $this->splitUsdPrintItems($receiptItems);
+            [$additionalItems, $additionalUsdItems] = $this->splitUsdPrintItems($additionalItems);
+            $usdInvoiceItems = $taxUsdItems
+                ->concat($receiptUsdItems)
+                ->concat($additionalUsdItems)
+                ->values();
+        }
+
         $taxSubtotal = $this->sumItems($taxItems, $invoiceCurrency);
         $taxUsdSubtotal = $this->sumUsdItems($taxItems);
         $vat = (float) ($invoice->value_added_tax_amount ?? 0);
@@ -185,9 +196,13 @@ class InvoicePrintBuilder
         $combinedItems = $taxItems
             ->concat($receiptItems)
             ->concat($additionalItems)
+            ->concat($usdInvoiceItems)
             ->values();
 
-        $usdCombined = round($taxUsdSubtotal + $receiptUsdSubtotal + $additionalUsdSubtotal, 2);
+        $usdInvoiceTotal = $this->sumUsdItems($usdInvoiceItems);
+        $usdCombined = $usdInvoiceTotal > 0
+            ? $usdInvoiceTotal
+            : round($taxUsdSubtotal + $receiptUsdSubtotal + $additionalUsdSubtotal, 2);
         $combinedTotal = max(0, round($taxTotal + $receiptSubtotal + $additionalSubtotal + $signedAdjustment, 2));
 
         $result = [
@@ -200,6 +215,11 @@ class InvoicePrintBuilder
             'tax' => $taxGroup,
             'receipt' => $receiptGroup,
             'additional' => $additionalGroup,
+            'usd_invoice' => [
+                'number' => $baseNumber !== '' ? $baseNumber . '-USD' : 'USD',
+                'items' => $usdInvoiceItems,
+                'total' => $usdInvoiceTotal,
+            ],
             'combined_items' => $combinedItems,
             'combined_total' => $combinedTotal,
             'commercial_discount' => $commercialDiscount,
@@ -398,6 +418,103 @@ class InvoicePrintBuilder
         }
 
         return $fullName !== '' ? $fullName : 'عام';
+    }
+
+    /**
+     * EGP invoices keep dollar lines on their own USD paper.
+     * Mixed receipt groups stay on the EGP paper for the pound part only.
+     *
+     * @return array{0: Collection, 1: Collection}
+     */
+    private function splitUsdPrintItems(Collection $items): array
+    {
+        $local = collect();
+        $usd = collect();
+
+        foreach ($items as $item) {
+            if ($item instanceof BookingService || $item instanceof \App\Models\BookingContainer) {
+                if ($this->isUsdPrintLine($item)) {
+                    $usd->push($item);
+                    continue;
+                }
+                $local->push($item);
+                continue;
+            }
+
+            if (is_object($item) && ($item->type ?? null) === 'agent_expense_attachment' && isset($item->expense)) {
+                if ($this->isUsdPrintLine($item->expense)) {
+                    $usd->push($item);
+                    continue;
+                }
+                $local->push($item);
+                continue;
+            }
+
+            if (is_object($item) && ($item->type ?? null) === 'grouped_receipt') {
+                $usdTotal = round((float) ($item->usd_total ?? 0), 2);
+                $egpTotal = round((float) ($item->total_price ?? 0), 2);
+                if ($usdTotal <= 0) {
+                    $local->push($item);
+                    continue;
+                }
+
+                $usdGroup = clone $item;
+                $usdGroup->services = collect($item->services ?? [])
+                    ->filter(fn ($service) => $this->isUsdPrintLine($service))
+                    ->values();
+                $usdGroup->expenses = collect($item->expenses ?? [])
+                    ->filter(fn ($expense) => $this->isUsdPrintLine($expense))
+                    ->values();
+                $usdGroup->total_price = 0.0;
+                $usdGroup->price = 0.0;
+                $usdGroup->usd_total = $usdTotal;
+                $usdGroup->notes = $this->receiptGroupNotes($usdGroup->services, $usdGroup->expenses);
+                $usdGroup->count = $usdGroup->services->count() + $usdGroup->expenses->count();
+                $usd->push($usdGroup);
+
+                if ($egpTotal > 0) {
+                    $egpGroup = clone $item;
+                    $egpGroup->services = collect($item->services ?? [])
+                        ->reject(fn ($service) => $this->isUsdPrintLine($service))
+                        ->values();
+                    $egpGroup->expenses = collect($item->expenses ?? [])
+                        ->reject(fn ($expense) => $this->isUsdPrintLine($expense))
+                        ->values();
+                    $egpGroup->usd_total = 0.0;
+                    $egpGroup->notes = $this->receiptGroupNotes($egpGroup->services, $egpGroup->expenses);
+                    $egpGroup->count = $egpGroup->services->count() + $egpGroup->expenses->count();
+                    $local->push($egpGroup);
+                }
+
+                continue;
+            }
+
+            $local->push($item);
+        }
+
+        return [$local->values(), $usd->values()];
+    }
+
+    private function isUsdPrintLine(object $line): bool
+    {
+        return InvoiceCurrency::isUsd($line->currency ?? null)
+            && InvoiceCurrency::foreignUsdAmount($line) > 0;
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $services
+     * @param  Collection<int, mixed>  $expenses
+     * @return list<string>
+     */
+    private function receiptGroupNotes(Collection $services, Collection $expenses): array
+    {
+        return $services
+            ->map(fn ($service) => trim((string) ($service->note ?? '')))
+            ->concat($expenses->map(fn ($expense) => trim((string) ($expense->notes ?? ''))))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 
     private function lineAmount(object $item, string $invoiceCurrency): float

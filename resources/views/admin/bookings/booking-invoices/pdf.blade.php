@@ -14,7 +14,11 @@
     $combinedTotal = (float) ($printData['combined_total'] ?? 0);
     $dateText = optional($invoice->created_at)->format('d-m-Y');
     $hasAttachmentsPage = count($groups['receipt']['rows']) > 0 || $hasAdditional;
+    $usdInvoiceRows = $usdInvoiceRows ?? [];
+    $usdInvoiceTotal = (float) ($usdInvoiceTotal ?? 0);
+    $usdInvoiceNumber = (string) ($usdInvoiceNumber ?? '');
     $isUsdInvoice = \App\Support\InvoiceCurrency::isUsd($currency);
+    $hasUsdInvoicePage = ! $isUsdInvoice && count($usdInvoiceRows) > 0 && $usdInvoiceTotal > 0;
     $num = (string) $invoice->invoice_number;
 @endphp
 {{--
@@ -80,23 +84,7 @@
     </table>
 </div>
 
-{{-- Info boxes: مصنع LEFT, عناية RIGHT --}}
-<table class="layout" style="border-collapse: separate; border-spacing: 4px 0; margin-bottom: 5px; direction: ltr;">
-    <tr>
-        <td style="width: 50%; border: 1px solid #1E5A8C; padding: 4px 8px; vertical-align: top; text-align: right;">
-            <div><span class="muted">اسم المصنع:</span> <span class="val">{{ $factoryName }}</span></div>
-            <div><span class="muted">رقم الحجز:</span> <span class="val" style="font-weight: bold;">{{ $booking->booking_number ?? '' }}</span></div>
-            <div><span class="muted">رقم الشهادة:</span> <span class="val">{{ $booking->certificate_number ?? '' }}</span></div>
-        </td>
-        <td style="width: 50%; border: 1px solid #1E5A8C; padding: 4px 8px; vertical-align: top; text-align: right;">
-            <div><span class="muted">عناية:</span> <span class="val">{{ $booking->employee?->name ?? $clientName }}</span></div>
-            @if($clientTaxNo)
-                <div><span class="muted">الرقم الضريبي:</span> <span class="val">{{ $clientTaxNo }}</span></div>
-            @endif
-            <div><span class="muted">الخط الملاحي:</span> <span class="val">{{ $booking->shippingAgent->title ?? '' }}</span></div>
-        </td>
-    </tr>
-</table>
+@include('admin.bookings.booking-invoices.pdf-booking-header')
 
 @php $g = $groups['tax']; @endphp
 <div style="text-align: left; font-weight: bold; font-size: 9pt; color: #333333; margin-bottom: 3px;">
@@ -164,13 +152,34 @@
     <pagebreak />
 
     <div style="border: 1px solid #1E5A8C; border-radius: 6px; padding: 8px;">
-        <div style="text-align: center; border-bottom: 1px solid #1E5A8C; padding-bottom: 6px; margin-bottom: 10px;">
-            <span style="font-size: 10.5pt; font-weight: bold;">
-                رقم: <span dir="ltr">{{ $num }}-R/S</span>
-                &nbsp;|&nbsp; التاريخ: <span dir="ltr">{{ $dateText }}</span>
-                &nbsp;|&nbsp; {{ $clientName }}
-            </span>
+        <table class="layout" style="border: 1px solid #1E5A8C; margin-bottom: 6px; direction: ltr;">
+            <tr>
+                <td style="width: 38%; text-align: left; vertical-align: middle; padding: 4px 8px;">
+                    @if($logoSrc)
+                        <img src="{{ $logoSrc }}" style="height: 22mm;" />
+                    @endif
+                </td>
+                <td style="width: 62%; text-align: right; vertical-align: middle; padding: 4px 8px;">
+                    <div style="color: #000000; font-size: 15pt; font-weight: bold;">{{ $displayName }}</div>
+                    <div style="font-size: 9pt; color: #333333;">لنقل الحاويات</div>
+                </td>
+            </tr>
+        </table>
+        <div style="background-color: #ffffff; border: 1px solid #1E5A8C; padding: 5px 10px; margin-bottom: 5px;">
+            <table class="layout" style="direction: ltr;">
+                <tr>
+                    <td style="text-align: left; color: #000000; font-size: 9pt; width: 52%;">
+                        <span style="font-weight: bold;">رقم:</span>
+                        <span dir="ltr" style="font-weight: bold; font-size: 10pt;">{{ $num }}-R/S</span>
+                        &nbsp;&nbsp;
+                        <span style="font-weight: bold;">التاريخ:</span>
+                        <span dir="ltr">{{ $dateText }}</span>
+                    </td>
+                    <td style="text-align: right; color: #000000; font-weight: bold; font-size: 11pt;">إيصالات - {{ $clientName }}</td>
+                </tr>
+            </table>
         </div>
+        @include('admin.bookings.booking-invoices.pdf-booking-header')
 
         @foreach(['receipt' => 'الإيصالات', 'additional' => 'خدمات بياتة'] as $sectionKey => $sectionTitle)
             @php $sg = $groups[$sectionKey]; @endphp
@@ -257,5 +266,68 @@
                 @endif
             </table>
         </div>
+    </div>
+@endif
+
+@if($hasUsdInvoicePage)
+    <pagebreak />
+    <table class="layout" style="border: 1px solid #1E5A8C; margin-bottom: 6px; direction: ltr;">
+        <tr>
+            <td style="width: 38%; text-align: left; vertical-align: middle; padding: 4px 8px;">
+                @if($logoSrc)
+                    <img src="{{ $logoSrc }}" style="height: 22mm;" />
+                @endif
+            </td>
+            <td style="width: 62%; text-align: right; vertical-align: middle; padding: 4px 8px;">
+                <div style="color: #000000; font-size: 15pt; font-weight: bold;">{{ $displayName }}</div>
+                <div style="font-size: 9pt; color: #333333;">لنقل الحاويات</div>
+            </td>
+        </tr>
+    </table>
+    <div style="background-color: #ffffff; border: 1px solid #1E5A8C; padding: 5px 10px; margin-bottom: 5px;">
+        <table class="layout" style="direction: ltr;">
+            <tr>
+                <td style="text-align: left; color: #000000; font-size: 9pt; width: 52%;">
+                    <span style="font-weight: bold;">فاتورة رقم:</span>
+                    <span dir="ltr" style="font-weight: bold; font-size: 10pt;">{{ $usdInvoiceNumber }}</span>
+                    &nbsp;&nbsp;
+                    <span style="font-weight: bold;">التاريخ:</span>
+                    <span dir="ltr">{{ $dateText }}</span>
+                </td>
+                <td style="text-align: right; color: #000000; font-weight: bold; font-size: 11pt;">فاتورة دولار - {{ $clientName }}</td>
+            </tr>
+        </table>
+    </div>
+    @include('admin.bookings.booking-invoices.pdf-booking-header')
+    <div style="border: 1px solid #1E5A8C; padding: 6px 10px; margin-bottom: 6px; text-align: right; font-size: 8.5pt;">
+        بنود الدولار مفصولة عن فاتورة الجنيه رقم <span dir="ltr">{{ $num }}</span>
+    </div>
+    <table class="layout invoice-lines" style="border: 1px solid #1E5A8C; direction: ltr;">
+        <thead>
+            <tr style="background-color: #ffffff;">
+                <th style="width: 100px; padding: 4px; color: #000000; text-align: center; font-size: 9pt; border-bottom: 1px solid #1E5A8C;">التكلفة</th>
+                <th style="padding: 4px 8px; color: #000000; text-align: right; font-size: 9pt; border-bottom: 1px solid #1E5A8C;">بنود الدولار</th>
+                <th style="width: 28px; padding: 4px; color: #000000; text-align: center; font-size: 9pt; border-bottom: 1px solid #1E5A8C;">م</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($usdInvoiceRows as $row)
+                <tr>
+                    <td style="border-bottom: 1px solid #e9ecef; border-right: 1px solid #e9ecef; background-color: #f8f9fa; text-align: center; font-weight: bold; color: #28a745; padding: 4px; vertical-align: top; font-size: 9pt;"><span class="amount">{{ $row['amount'] }}</span></td>
+                    <td style="border-bottom: 1px solid #e9ecef; padding: 4px 8px; vertical-align: top; text-align: right;">
+                        @include('admin.bookings.booking-invoices.pdf-row-body', ['row' => $row])
+                    </td>
+                    <td style="border-bottom: 1px solid #e9ecef; border-left: 1px solid #e9ecef; background-color: #f8f9fa; text-align: center; font-weight: bold; padding: 4px; vertical-align: top; font-size: 9pt;">{{ $row['no'] }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+    <div style="background-color: #ffffff; border: 1px solid #1E5A8C; padding: 6px 10px; margin-top: 6px;">
+        <table class="layout" style="direction: ltr;">
+            <tr>
+                <td style="color: #000000; font-weight: bold; font-size: 12pt; text-align: left; width: 40%;"><span class="amount">{{ number_format($usdInvoiceTotal, 2) }} $</span></td>
+                <td style="color: #000000; font-weight: bold; font-size: 10pt; text-align: right;">إجمالي فاتورة الدولار:</td>
+            </tr>
+        </table>
     </div>
 @endif
