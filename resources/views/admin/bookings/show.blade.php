@@ -556,6 +556,15 @@
                         <i class="fas fa-inbox"></i>
                         <h5>{{ __('main.no_data_available') }}</h5>
                         <p>{{ __('alerts.no_data_found') }}</p>
+                        @if (! $booking->invoice && auth()->user()->hasPermissionTo('bookings.update'))
+                            @foreach ($booking->bookingContainers as $container)
+                                @if ($container->delivery_policies->isEmpty())
+                                    <a href="{{ route('bookings.delivery_policy_create', $container->id) }}" class="btn btn-primary mt-3">
+                                        إضافة بوليصة للحاوية {{ $container->container_no ?: '#'.$container->id }}
+                                    </a>
+                                @endif
+                            @endforeach
+                        @endif
                     </div>
                 @endif
             </div>

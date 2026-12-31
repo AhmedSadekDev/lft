@@ -97,6 +97,13 @@
                                     {{ __('main.delivery_policies') }}
                                 </a>
 
+                                @if ($container->delivery_policies->isEmpty() && ! $booking->invoice && auth()->user()->hasPermissionTo('bookings.update'))
+                                    <a class="mx-2"
+                                        href="{{ route('bookings.delivery_policy_create', $container->id) }}">
+                                        إضافة بوليصة
+                                    </a>
+                                @endif
+
                                 @if ($container->delivery_policies->count())
                                     <a class="mx-2"
                                         href="{{ route('booking_contrainer_extra_costs', $container->id) }}">

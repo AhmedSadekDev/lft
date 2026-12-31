@@ -24,6 +24,7 @@ use App\Models\Agent;
 use App\Models\Car;
 use App\Models\Driver;
 use App\Services\CompanyTransportationPriceResolver;
+use App\Services\DeliveryPolicyCreateService;
 use App\Services\InvoicePrintOverrideService;
 use App\Services\ReeferTripTrackingService;
 use App\Services\ShipmentWorkflow;
@@ -280,6 +281,8 @@ class BookingController extends Controller
             'receipts.supplier',
             'receipts.bookingService.agent',
             'receipts.bookingService.creator',
+            'bookingContainers.delivery_policies',
+            'invoice',
         ]);
 
         $booking->loadExpensesForDisplay();
@@ -779,7 +782,7 @@ class BookingController extends Controller
 
     public function booking_container_policies(BookingContainer $booking)
     {
-        $booking->loadMissing(['delivery_policies.images', 'delivery_policies.money_transfer.agent:id,name']);
+        $booking->loadMissing(['booking.invoice', 'delivery_policies.images', 'delivery_policies.money_transfer.agent:id,name']);
 
         $input = [
             'booking'      => $booking,
@@ -787,6 +790,80 @@ class BookingController extends Controller
         ];
 
         return view('admin.bookings.container_policies', $input);
+    }
+
+    public function create_delivery_policy(BookingContainer $booking)
+    {
+        $container = $booking;
+        $container->loadMissing(['booking.invoice', 'delivery_policies']);
+
+        if ($redirect = $this->redirectIfPolicyCannotBeCreated($container)) {
+            return $redirect;
+        }
+
+        return view('admin.bookings.delivery_policy_create', [
+            'container' => $container,
+            'booking' => $container->booking,
+            'agents' => Agent::query()->orderBy('name')->get(['id', 'name', 'wallet']),
+            'drivers' => Driver::query()->orderBy('name')->get(['id', 'name']),
+            'cars' => Car::query()->orderBy('car_number')->get(['id', 'car_number']),
+            'cities' => CitiesAndRegions::pluck('title', 'id'),
+            'isReefer' => $container->booking
+                && ShipmentWorkflow::of($container->booking) === ShipmentWorkflow::REEFER,
+        ]);
+    }
+
+    public function store_delivery_policy(Request $request, BookingContainer $booking)
+    {
+        $container = $booking;
+        $container->loadMissing(['booking.invoice', 'delivery_policies']);
+
+        if ($redirect = $this->redirectIfPolicyCannotBeCreated($container)) {
+            return $redirect;
+        }
+
+        $validated = $request->validate([
+            'agent_id' => 'required|exists:agents,id',
+            'driver_id' => 'required|exists:drivers,id',
+            'car_id' => 'required|exists:cars,id',
+            'value' => 'required|numeric|min:0',
+            'office_commission' => 'nullable|numeric|min:0',
+            'departure_id' => 'required|exists:cities_and_regions,id',
+            'loading_id' => 'required|exists:cities_and_regions,id',
+            'aging_id' => 'required|exists:cities_and_regions,id',
+            'date' => 'nullable|date',
+            'custody_usd' => 'nullable|numeric|min:0',
+            'image' => 'nullable|file|mimes:png,jpg,jpeg,pdf|max:10000',
+        ]);
+
+        try {
+            app(DeliveryPolicyCreateService::class)->create(
+                $container,
+                $validated,
+                $request->file('image')
+            );
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()
+            ->route('bookings.booking_container_policies', $container->id)
+            ->with('success', __('alerts.added_successfully'));
+    }
+
+    private function redirectIfPolicyCannotBeCreated(BookingContainer $container)
+    {
+        $policiesUrl = route('bookings.booking_container_policies', $container->id);
+
+        if ($container->booking?->invoice) {
+            return redirect()->to($policiesUrl)->with('error', 'لا يمكن إضافة بوليصة لطلب صدرت له فاتورة.');
+        }
+
+        if ($container->delivery_policies->isNotEmpty()) {
+            return redirect()->to($policiesUrl)->with('error', 'هذه الحاوية عليها بوليصة توصيل بالفعل.');
+        }
+
+        return null;
     }
 
     public function print_land_bol(DeliveryPolicy $deliveryPolicy)

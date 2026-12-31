@@ -44,6 +44,10 @@ class BookingUpdatePermissionTest extends TestCase
             'save denied' => ['bookings.update', false],
             'previous stage allowed' => ['booking-containers.previous-stage', true],
             'previous stage denied' => ['booking-containers.previous-stage', false],
+            'policy create allowed' => ['bookings.delivery_policy_create', true],
+            'policy create denied' => ['bookings.delivery_policy_create', false],
+            'policy store allowed' => ['bookings.delivery_policy_store', true],
+            'policy store denied' => ['bookings.delivery_policy_store', false],
         ];
     }
 }

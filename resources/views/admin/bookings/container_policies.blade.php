@@ -7,13 +7,31 @@
                 {{ __('main.delivery_policies') }}
             </div>
             <div class="mt-3">
-                <a href="{{ route('bookings.show', $booking->id) }}" class="btn btn-secondary float-right">
+                @if ($booking->delivery_policies->isEmpty() && ! $booking->booking?->invoice && auth()->user()->hasPermissionTo('bookings.update'))
+                    <a href="{{ route('bookings.delivery_policy_create', $booking->id) }}" class="btn btn-primary float-right mx-2">
+                        إضافة بوليصة
+                    </a>
+                @endif
+                <a href="{{ route('bookings.show', $booking->booking_id) }}" class="btn btn-secondary float-right">
                     {{ __('main.back') }}
                 </a>
+            </div>
+            <div class="mt-2 text-muted">
+                رقم الحاوية:
+                <strong>{{ $booking->container_no ?: 'لم يتم كتابه رقم الحاويه بعد' }}</strong>
+                @if ($booking->booking)
+                    — الطلب: <strong>{{ $booking->booking->booking_number }}</strong>
+                @endif
             </div>
         </div>
 
         <div class="card-body">
+            @if(session('success'))
+                <div class="alert alert-success">{{ session('success') }}</div>
+            @endif
+            @if(session('error'))
+                <div class="alert alert-danger">{{ session('error') }}</div>
+            @endif
             <table class="table table-responsive-xl" id="table">
                 <thead class="thead-light">
                     <tr>
