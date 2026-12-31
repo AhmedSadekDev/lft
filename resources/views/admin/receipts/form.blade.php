@@ -209,6 +209,14 @@
             </div>
         </div>
 
+        @include('admin.components.supplier-invoice-total', [
+            'supplierInvoicePaymentField' => 'payment_source',
+            'supplierInvoicePaymentValue' => 'supplier',
+            'supplierInvoiceAmountField' => 'cost',
+            'supplierInvoiceExcludeReceiptId' => isset($receipt) ? $receipt->id : null,
+            'supplierInvoiceExcludeBookingServiceId' => isset($receipt) ? $receipt->booking_service_id : null,
+        ])
+
         <div class="col-md-12">
             <div class="form-group">
                 {!! Form::label('notes', 'ملاحظات') !!}

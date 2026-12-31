@@ -576,6 +576,8 @@ Route::group(['namespace' => 'App\Http\Controllers\Admin', 'middleware' => ['aut
     Route::get('/general_expenses_export', [ReportController::class, 'general_expenses_export'])->name('reports.general_expenses.export');
 
     // ----------------- Suppliers -----------------
+    Route::get('supplier-invoice-total', \App\Http\Controllers\Admin\SupplierInvoiceTotalController::class)
+        ->name('suppliers.invoice_total');
     Route::get('suppliers/{supplier}/statement', [SupplierController::class, 'statement'])->name('suppliers.statement');
     Route::get('suppliers/{supplier}/payment', [SupplierController::class, 'showPaymentForm'])->name('suppliers.payment');
     Route::post('suppliers/{supplier}/payment', [SupplierController::class, 'processPayment'])->name('suppliers.payment.process');

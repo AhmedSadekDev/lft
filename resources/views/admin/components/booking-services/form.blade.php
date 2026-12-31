@@ -187,6 +187,14 @@
             </div>
         </div>
 
+        @include('admin.components.supplier-invoice-total', [
+            'supplierInvoicePaymentField' => 'payment_type',
+            'supplierInvoicePaymentValue' => 'supplier',
+            'supplierInvoiceAmountField' => 'price',
+            'supplierInvoiceFallbackNumber' => $booking->booking_number ?? '',
+            'supplierInvoiceExcludeBookingServiceId' => isset($booking_service) ? $booking_service->id : null,
+        ])
+
         <div class="col-md-12 col-sm-12">
             <div class="form-group">
                 {!! Form::label('input_receipt_image', __('admin.receipt_image') . ' (الأساسية)') !!}
