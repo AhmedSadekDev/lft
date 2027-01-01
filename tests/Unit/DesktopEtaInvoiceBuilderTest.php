@@ -264,16 +264,30 @@ class DesktopEtaInvoiceBuilderTest extends TestCase
         $this->assertTrue($looksLike->invoke($builder, 'مصاريف أخرى فرق عبارة'));
         $this->assertTrue($looksLike->invoke($builder, 'فرق العبارة'));
         $this->assertFalse($looksLike->invoke($builder, 'ايصال عمال'));
+        $this->assertFalse($looksLike->invoke($builder, 'فرق تخليص رورو'));
+        $this->assertFalse($looksLike->invoke($builder, 'مصاريف تخليص'));
+        $this->assertFalse($looksLike->invoke($builder, 'مصاريف أخرى تخليص'));
+
+        $clearanceService = new BookingService();
+        $clearanceService->setRelation('service', (object) [
+            'name' => 'فرق تخليص رورو',
+            'serviceCategory' => (object) ['title' => 'خدمات'],
+        ]);
+
+        $this->assertFalse($serviceMethod->invoke($builder, $clearanceService, InvoicePrintSectionMapper::ADDITIONAL));
 
         $taxExpense = new AgentExpense();
         $receiptExpense = new AgentExpense();
         $ferryExpense = new AgentExpense();
         $ferryExpense->forceFill(['notes' => 'مصاريف أخرى فرق عبارة']);
+        $clearanceExpense = new AgentExpense();
+        $clearanceExpense->forceFill(['notes' => 'فرق تخليص رورو']);
 
         $this->assertTrue($expenseMethod->invoke($builder, $taxExpense, InvoicePrintSectionMapper::TAX));
         $this->assertFalse($expenseMethod->invoke($builder, $receiptExpense, InvoicePrintSectionMapper::RECEIPT));
         $this->assertFalse($expenseMethod->invoke($builder, $receiptExpense, InvoicePrintSectionMapper::HIDDEN));
         $this->assertTrue($expenseMethod->invoke($builder, $ferryExpense, InvoicePrintSectionMapper::ADDITIONAL));
+        $this->assertFalse($expenseMethod->invoke($builder, $clearanceExpense, InvoicePrintSectionMapper::ADDITIONAL));
         $this->assertFalse($expenseMethod->invoke($builder, $receiptExpense, null));
     }
 }

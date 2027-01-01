@@ -74,7 +74,7 @@ class DesktopEtaInvoiceBuilder
                 continue;
             }
 
-            // ETA: tax block + clearance/other (e.g. فرق عبارة). Never receipts.
+            // ETA: tax block + other expenses (e.g. فرق عبارة). Never receipts or clearance.
             $section = $this->resolveServiceSection($bookingService);
             if (! $this->shouldIncludeServiceOnEta($bookingService, $section)) {
                 continue;
@@ -597,8 +597,8 @@ class DesktopEtaInvoiceBuilder
     }
 
     /**
-     * Electronic invoice: tax block + clearance/other expenses (Valid ETA sample: مصاريف أخرى فرق عبارة).
-     * Receipts (ايصال) stay off the payload.
+     * Electronic invoice: tax block + other expenses / ferry (Valid ETA sample: مصاريف أخرى فرق عبارة).
+     * Clearance stays on the account statement. Receipts (ايصال) stay off the payload.
      */
     private function shouldIncludeServiceOnEta(BookingService $bookingService, string $section): bool
     {
@@ -610,7 +610,7 @@ class DesktopEtaInvoiceBuilder
             return false;
         }
 
-        // ADDITIONAL (and unknown) only when the line is clearance / other expenses.
+        // ADDITIONAL (and unknown): other expenses / ferry only. Clearance stays off ETA.
         return $this->looksLikeClearanceOrOtherExpense($this->serviceDescription($bookingService));
     }
 
@@ -628,14 +628,17 @@ class DesktopEtaInvoiceBuilder
     }
 
     /**
-     * Matches Valid USD ETA lines like "مصاريف أخرى فرق عبارة" — not worker receipts.
+     * Matches Valid USD ETA lines like "مصاريف أخرى فرق عبارة" — not worker receipts or clearance.
      */
     private function looksLikeClearanceOrOtherExpense(string $name): bool
     {
         $normalized = mb_strtolower($name, 'UTF-8');
 
-        return str_contains($normalized, 'تخليص')
-            || str_contains($normalized, 'مصاريف أخرى')
+        if (str_contains($normalized, 'تخليص')) {
+            return false;
+        }
+
+        return str_contains($normalized, 'مصاريف أخرى')
             || str_contains($normalized, 'مصاريف اخري')
             || str_contains($normalized, 'مصروفات أخرى')
             || str_contains($normalized, 'مصروفات اخري')
